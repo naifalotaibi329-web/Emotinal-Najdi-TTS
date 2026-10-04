@@ -10,7 +10,7 @@ if ! printf '%s' "$first" | grep -Eq '^\[[0-4]\.[0-9]+\] (feat|fix|data|exp|eval
   echo "✖ Commit message must look like:  [<task-id>] <type>: <summary>" >&2
   echo "  types: feat fix data exp eval docs refactor chore" >&2
   echo "  example: [1.1] data: filter 25h single-speaker Najdi from SADA" >&2
-  echo "  task IDs: .claude/skills/najdi-commit/references/project-goals.md" >&2
+  echo "  task IDs: .agents/skills/najdi-commit/references/project-goals.md" >&2
   exit 1
 fi
 if [ ${#first} -gt 90 ]; then

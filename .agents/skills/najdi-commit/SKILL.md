@@ -14,9 +14,9 @@ Read it at the start of every run; it is short.
 
 ## 0. One-time setup (only if not done in this clone)
 
-Check: `git config core.hooksPath`. If it does not print `.claude/skills/najdi-commit/hooks`, run
-`bash .claude/skills/najdi-commit/scripts/install-hooks.sh`. This enables the hooks that check the
-commit message format, block large/secret files, and auto-push after each commit made outside Claude.
+Check: `git config core.hooksPath`. If it does not print `.agents/skills/najdi-commit/hooks`, run
+`bash .agents/skills/najdi-commit/scripts/install-hooks.sh`. This enables the hooks that check the
+commit message format, block large/secret files, and auto-push after each commit made outside the agent.
 
 Also check `git config user.name` and `git config user.email` are set to the member's real name and
 the email on their GitHub account. If not, ask the member for them; never invent them.
