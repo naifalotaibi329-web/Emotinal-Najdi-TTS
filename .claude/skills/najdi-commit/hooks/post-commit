@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Push every commit to GitHub right away. Set NO_PUSH=1 to skip once (e.g. offline).
+[ "${NO_PUSH:-0}" = "1" ] && { echo "↷ NO_PUSH=1: commit not pushed. Run: git push -u origin HEAD"; exit 0; }
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+[ "$branch" = "HEAD" ] && exit 0   # detached HEAD (rebase in progress etc.)
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  echo "⚠ You committed directly on $branch. Not pushing; move the commit to a task branch:" >&2
+  echo "  git switch -c <name>/<task-id>-<slug> && git push -u origin HEAD" >&2
+  exit 0
+fi
+# Don't push mid-rebase / mid-merge
+gitdir=$(git rev-parse --git-dir)
+[ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ] && exit 0
+
+if git push -u origin HEAD --quiet; then
+  echo "✔ Pushed $branch to origin."
+else
+  echo "✖ Push failed. Fix the error above, then run: git push -u origin HEAD" >&2
+fi
+exit 0

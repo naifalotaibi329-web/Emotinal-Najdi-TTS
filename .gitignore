@@ -1,0 +1,39 @@
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Data, audio, model weights (store on HF Hub / shared drive, link in the worklog)
+data/
+datasets/
+checkpoints/
+outputs/
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+*.arrow
+*.parquet
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+wandb/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Claude Code local settings
+.claude/settings.local.json

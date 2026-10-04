@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Enforce: [<task-id>] <type>: <summary>   e.g. [2.2] exp: fine-tune F5-TTS on natural data
+msg_file="$1"
+first=$(grep -v '^#' "$msg_file" | head -n1)
+
+# Allow git's own merge/revert messages
+case "$first" in Merge*|Revert*|fixup!*|squash!*) exit 0 ;; esac
+
+if ! printf '%s' "$first" | grep -Eq '^\[[0-4]\.[0-9]+\] (feat|fix|data|exp|eval|docs|refactor|chore): .{3,}$'; then
+  echo "✖ Commit message must look like:  [<task-id>] <type>: <summary>" >&2
+  echo "  types: feat fix data exp eval docs refactor chore" >&2
+  echo "  example: [1.1] data: filter 25h single-speaker Najdi from SADA" >&2
+  echo "  task IDs: .claude/skills/najdi-commit/references/project-goals.md" >&2
+  exit 1
+fi
+if [ ${#first} -gt 90 ]; then
+  echo "✖ First line is too long (${#first} chars, keep it under ~72)." >&2
+  exit 1
+fi
