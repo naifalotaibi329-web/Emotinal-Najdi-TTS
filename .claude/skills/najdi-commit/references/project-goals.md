@@ -34,44 +34,49 @@ contribution · a production product.
 - Metrics: UTMOS (secondary, English-trained), CER/WER via STT (3.4), emotion classifier (3.5),
   listening test with native Najdi speakers: MOS, Najdi-ness, emotion identification (3.6).
 
-## Task list (ID · task · proposed owner · depends on)
+## Task list (from Book1.xlsx and Appendix A of the proposal)
 
-**0 Design and Preparation (Phase 2)**
-- 0.1 Review relevant work · All
-- 0.2 Design system architecture · Mohammed Aldekhiyl · 0.1
-- 0.3 Write evaluation plan · Mohammed Alasiri · 0.1
-- 0.4 Build held-out Najdi test set · Mohammed Alasiri · 0.3
-- 0.5 Check dataset licensing · Mohammed Aldekhiyl
+| ID | Task | Assignee | Reviewer | Depends on | Phase |
+|---|---|---|---|---|---|
+| 0.1 | Review relevant work | All | All | - | Phase 2 |
+| 0.2 | Design system architecture | Mohammed Aldekhiyl, Naif Alotaibi | Mohammed Alasiri | 0.1 | Phase 2 |
+| 0.3 | Write evaluation plan | Mohammed Alasiri | Meshal Almutairi | 0.1 | Phase 2 |
+| 0.4 | Build held-out Najdi test set | Mohammed Alasiri | Meshal Almutairi | 0.3 | Phase 2 |
+| 0.5 | Check dataset licensing | Mohammed Aldekhiyl | - | - | Phase 2 |
+| 1.1 | Filter 20–30 hours from the SADA dataset | Naif Alotaibi | Mohammed Alasiri | 0.5 | Phase 2 |
+| 1.2 | Synthetically generated dataset | Naif Alotaibi | Mohammed Alasiri | 1.1 | Phase 2 |
+| 1.3 | Label selected SADA clips with emotion (happy, sad, anger) | Waleed Almutairi, Mohammed Aldekhiyl | Meshal Almutairi | 1.1 | Phase 2 |
+| 1.4 | Semi-supervised SADA emotional labeling | Waleed Almutairi, Mohammed Aldekhiyl | Meshal Almutairi | 1.3, 3.5 | Phase 3 |
+| 1.5 | Generate dataset using the TTS and STT selected in 3.1 & 3.2 | Meshal Almutairi | Naif Alotaibi | 3.1, 3.2 | Phase 2 |
+| 1.6 | Text normalization | Naif Alotaibi | Mohammed Alasiri | 1.1, 1.5 | Phase 2 |
+| 2.1 | Select TTS from the output of the evaluation pipeline in 3.1 | Mohammed Alasiri | Meshal Almutairi | 3.1 | Phase 2 |
+| 2.2 | TTS Training #1: natural Najdi data (RQ1) | All | All | 2.1, 1.6 | Phase 3 |
+| 2.3 | TTS Training #2: synthetic Najdi data (RQ2) | All | All | 2.1, 1.2 | Phase 3 |
+| 2.4 | Zero-shot emotion prompting with the emotional reference set (RQ3) | Waleed Almutairi, Mohammed Aldekhiyl | Meshal Almutairi | 2.2, 1.3 | Phase 3 |
+| 2.5 | Train emotional system in 3 categories (happy, sad, anger) | Waleed Almutairi, Mohammed Aldekhiyl | Meshal Almutairi | 2.2, 1.4 | Phase 3 |
+| 2.6 | Improve based on results | All | All | 3.7 | Phase 3 |
+| 3.1 | Build evaluation pipeline with automated metric evaluation for different TTS models | Mohammed Alasiri | Meshal Almutairi | 0.4 | Phase 2 |
+| 3.2 | Build evaluation pipeline for STT on podcasts and select the best model | Meshal Almutairi | Naif Alotaibi | - | Phase 2 |
+| 3.3 | Baseline: pretrained model before fine-tuning (RQ1) | Mohammed Alasiri | Meshal Almutairi | 2.1 | Phase 3 |
+| 3.4 | Intelligibility metric (CER/WER) | Meshal Almutairi | Naif Alotaibi | 3.2 | Phase 3 |
+| 3.5 | Speech emotion classifier | Waleed Almutairi | Meshal Almutairi | 1.3 | Phase 3 |
+| 3.6 | Listening test with native Najdi speakers | All | All | 2.2, 2.3, 2.4 | Phase 3 |
+| 3.7 | Results analysis per research question | Mohammed Aldekhiyl | - | 3.3–3.6 | Phase 3 |
+| 4.1 | Demo | Mohammed Alasiri | Meshal Almutairi | 2.6 | Phase 4 |
+| 4.2 | Code and system documentation | Naif Alotaibi | Mohammed Alasiri | 2.6 | Phase 4 |
+| 4.3 | Final paper | All | All | 3.7 | Phase 4 |
+| 4.4 | Presentation | All | All | 4.1, 4.3 | Phase 4 |
 
-**1 Dataset**
-- 1.1 Filter 20–30 h clean single-speaker Najdi from SADA · Naif Alotaibi · 0.5
-- 1.2 Synthetic dataset (same hours as 1.1) · Naif Alotaibi · 1.1
-- 1.3 Label SADA clips with emotion, 20–30 per emotion, 2 annotators · Waleed Almutairi · 1.1
-- 1.4 Semi-supervised emotional labeling · Waleed Almutairi · 1.3, 3.5
-- 1.5 Podcast dataset via selected STT · Meshal Almutairi · 3.1, 3.2
-- 1.6 Text normalization (undiacritized Najdi spelling) · Naif Alotaibi · 1.1, 1.5
+## Who works on what
 
-**2 Training**
-- 2.1 Select TTS model from 3.1 benchmark · Mohammed Alasiri · 3.1
-- 2.2 Training #1: natural data (RQ1) · All · 2.1, 1.6
-- 2.3 Training #2: synthetic data (RQ2) · All · 2.1, 1.2
-- 2.4 Zero-shot emotion prompting (RQ3) · Waleed Almutairi · 2.2, 1.3
-- 2.5 Trained emotion control, 3 categories · Waleed Almutairi · 2.2, 1.4
-- 2.6 Improve based on results · All · 3.7
+Mohammed Aldekhiyl is the project manager (PM). Use this section when a member gives only their name.
 
-**3 Evaluation**
-- 3.1 TTS evaluation pipeline (automatic metrics) · Mohammed Alasiri · 0.4
-- 3.2 STT evaluation on podcasts, select model · Meshal Almutairi
-- 3.3 Baseline before fine-tuning (RQ1) · Mohammed Alasiri · 2.1
-- 3.4 Intelligibility CER/WER · Meshal Almutairi · 3.2
-- 3.5 Speech emotion classifier · Waleed Almutairi · 1.3
-- 3.6 Listening test, native Najdi speakers · All · 2.2, 2.3, 2.4
-- 3.7 Results analysis per RQ · Mohammed Aldekhiyl · 3.3–3.6
+- **Mohammed Aldekhiyl**: owns 0.2, 0.5, 1.3, 1.4, 2.4, 2.5, 3.7 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews -
+- **Naif Alotaibi**: owns 0.2, 1.1, 1.2, 1.6, 4.2 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 1.5, 3.2, 3.4
+- **Mohammed Alasiri**: owns 0.3, 0.4, 2.1, 3.1, 3.3, 4.1 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 0.2, 1.1, 1.2, 1.6, 4.2
+- **Meshal Almutairi**: owns 1.5, 3.2, 3.4 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 0.3, 0.4, 1.3, 1.4, 2.1, 2.4, 2.5, 3.1, 3.3, 3.5, 4.1
+- **Waleed Almutairi**: owns 1.3, 1.4, 2.4, 2.5, 3.5 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews -
 
-**4 Final Submission and Presentation (Phase 4)**
-- 4.1 Demo · Mohammed Alasiri · 2.6
-- 4.2 Code and system documentation · Naif Alotaibi · 2.6
-- 4.3 Final paper · All · 3.7
-- 4.4 Presentation · All · 4.1, 4.3
-
-Use task ID `0.0` only for repo housekeeping that belongs to no task (CI, .gitignore, this skill).
+"All" tasks are shared by the whole team; any other member can approve their PR.
+Tasks with reviewer "-" are reviewed by any member the PM picks.
+Use task ID `0.0` only for repo housekeeping that belongs to no task (CI, .gitignore, these skills).

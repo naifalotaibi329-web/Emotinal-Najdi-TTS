@@ -15,10 +15,17 @@ Project goals and task list: `../najdi-commit/references/project-goals.md`. Read
 If the member has not given both, ask in one short message:
 "What's your name, and which task are you working on (ID like 1.1, or the task name)?"
 
-- Match the name to a team member in the task list (first name is enough; accept spelling variants
-  such as Aldekhiyl/Aldakhyl). If it matches no one, ask again.
-- Match the task by ID or by name against the task list. If several fit, show the candidates and ask.
-- If the task's proposed owner is someone else or "All", that is fine; mention who else is on it.
+- Match the name to a team member in **Who works on what** (first name is enough; accept spelling
+  variants such as Aldekhiyl/Aldakhyl). There are two members called Mohammed: if only "Mohammed" is
+  given, ask which one. If the name matches no one, ask again.
+- If they gave only their name, list their tasks from **Who works on what** (owned tasks first, with
+  each task's Status from `docs/worklog/<task-id>.md` if it exists) and ask which one to work on.
+  Suggest the owned task that is In progress, or the first Not started task whose dependencies are Done.
+- Match the task by ID or by name against the task table. If several fit, show the candidates and ask.
+- Check the task's **Assignee** column. If the member is not an assignee and the task is not "All",
+  say who owns it and ask whether they are helping that person or picking the wrong task. If the task
+  has a co-assignee (e.g. Waleed Almutairi, Mohammed Aldekhiyl), mention them, since they share the branch.
+- Note the task's **Reviewer**; it is used when the PR is opened.
 
 ## 2. Sync the repo
 
@@ -63,7 +70,7 @@ not run the final training"). Do not block the member; inform them.
 ## 6. Brief the member, then continue
 
 Give a short briefing (no more than ~10 lines):
-- Name, task ID and name, branch, the proposal goal it serves (objective / RQ).
+- Name, task ID and name, branch, co-assignee and reviewer, the proposal goal it serves (objective / RQ).
 - What was done last (date, who) and the **Resume here** / **Next steps** items.
 - Dependency warnings and any open problem from the last entry.
 - The concrete next action you propose.

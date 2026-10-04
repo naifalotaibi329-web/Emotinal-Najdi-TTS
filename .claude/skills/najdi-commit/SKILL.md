@@ -35,8 +35,9 @@ Stop and fix before committing if any of these appear in the changes:
 
 ## 2. Map the work to the plan
 
-Identify the task ID (0.1 – 4.4) from `references/project-goals.md`, using the branch name, the
-files changed, and what the member says. If more than one task fits or none does, ask the member;
+Identify the task ID (0.1 – 4.4) from the task table in `references/project-goals.md`, using the branch
+name, the files changed, and what the member says. If the member is not an assignee of that task,
+mention it (they may be helping) and record it in the worklog entry. If more than one task fits or none does, ask the member;
 do not guess.
 
 Then check alignment with the proposal:
@@ -110,7 +111,9 @@ One logical change per commit. If the diff mixes two tasks, split it into two co
 When the member says the task is finished (or all Next steps for the task are done), open a PR to
 `main` with `gh pr create` (if `gh` is not installed, give the member the compare link
 `https://github.com/naifalotaibi329-web/Emotinal-Najdi-TTS/compare/main...<branch>` instead), titled `[<task-id>] <task name>`, body = the latest worklog entry plus a
-checklist: docs updated, no data/secrets committed, results recorded. Request review from the PM.
+checklist: docs updated, no data/secrets committed, results recorded. Request review from the
+task's **Reviewer** in the task table (for "All" tasks, any other member; for "-", the PM picks one),
+and mention the reviewer by name in the PR body so they are notified.
 
 ## 8. Report back
 
