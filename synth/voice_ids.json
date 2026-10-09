@@ -1,0 +1,17 @@
+{
+  "najdi_m_young_bright": {
+    "voice_id": "k13FCQytGiKAsp0vd5dm",
+    "gender": "male",
+    "age": "young"
+  },
+  "najdi_m_young_soft": {
+    "voice_id": "YaOkJJIWLyU6mJn73IpF",
+    "gender": "male",
+    "age": "young"
+  },
+  "najdi_m_adult_deep": {
+    "voice_id": "OiRXxk7YVmRoP52CVpP2",
+    "gender": "male",
+    "age": "adult"
+  }
+}

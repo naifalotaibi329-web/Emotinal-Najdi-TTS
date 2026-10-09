@@ -113,8 +113,9 @@ def cmd_save(args):
             "labels": {"gender": v["gender"], "age": v["age"], "project": "najdi-tts"},
         })
         saved[name] = {"voice_id": res["voice_id"], "gender": v["gender"], "age": v["age"]}
-    if args.run:
+        # write after each voice so a failure part-way (e.g. voice limit) keeps the saved ones
         VOICE_IDS.write_text(json.dumps(saved, indent=2, ensure_ascii=False) + "\n")
+    if args.run:
         print(f"Saved {len(picks)} voices -> {VOICE_IDS.relative_to(ROOT)}")
     else:
         print("Dry run. Add --run to save these voices.")
