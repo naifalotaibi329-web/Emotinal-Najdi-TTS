@@ -14,7 +14,9 @@ outputs/synthetic/manifest.jsonl in the docs/architecture.md manifest format.
 import argparse
 import json
 import sys
+import functools
 import threading
+import time
 import urllib.error
 import urllib.request
 import wave
@@ -25,6 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from voices import API, ROOT, VOICE_IDS, load_env  # noqa: E402
 
 RATE = 24000
+RETRY = (429, 500, 502, 503, 504)
+print = functools.partial(print, flush=True)  # progress shows up live in log files
 
 
 def assign(sentences, voices):
@@ -45,8 +49,17 @@ def tts(key, voice_id, text, model, seed):
         data=json.dumps({"text": text, "model_id": model, "seed": seed}).encode(),
         headers={"xi-api-key": key, "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=180) as r:
-        return r.read()
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code not in RETRY or attempt == 5:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == 5:
+                raise
+        time.sleep(2 ** attempt * 2)  # 2, 4, 8, 16, 32 s
 
 
 def main():
@@ -101,19 +114,21 @@ def main():
             "tts_model": args.model, "topic": s.get("topic"), "phonemes": s.get("phonemes"),
         }
 
-    total = 0.0
+    total, fails = 0.0, 0
     with manifest.open("a") as f, ThreadPoolExecutor(args.workers) as pool:
         futures = {pool.submit(one, s, v): s["id"] for s, v in todo}
         for i, fut in enumerate(as_completed(futures), 1):
             try:
                 row = fut.result()
-            except urllib.error.HTTPError as e:
-                msg = e.read().decode()[:300]
-                print(f"{futures[fut]}: HTTP {e.code} {msg}")
-                if e.code in (401, 402) or "quota" in msg:
+            except Exception as e:  # noqa: BLE001 - log every failure, keep going unless it is systemic
+                msg = e.read().decode()[:300] if isinstance(e, urllib.error.HTTPError) else repr(e)[:300]
+                print(f"{futures[fut]}: {msg}")
+                fails += 1
+                if "quota" in msg or getattr(e, "code", None) in (401, 402) or fails >= 20:
                     pool.shutdown(cancel_futures=True)
-                    sys.exit("Stopping: out of credits or bad key. Rerun to resume.")
+                    sys.exit(f"Stopping after {fails} consecutive failures (last: {msg[:120]}). Rerun to resume.")
                 continue
+            fails = 0
             with lock:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 f.flush()
