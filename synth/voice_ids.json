@@ -58,5 +58,12 @@
     "voice_id": "HKmrvHBucbkXBbPEWwm8",
     "gender": "female",
     "age": "older"
+  },
+  "dr_mohammed": {
+    "voice_id": "S8NHftX7enXMdfWlxpt6",
+    "gender": "male",
+    "age": "young",
+    "single": true,
+    "note": "cloned voice; Naif confirmed consent for cloning, training and publication on 2026-10-10; phoneme-balanced single-speaker set"
   }
 }

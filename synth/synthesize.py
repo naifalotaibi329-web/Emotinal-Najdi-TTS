@@ -2,9 +2,11 @@
 
   python synth/synthesize.py                       # dry run: voices, split, estimated credits
   python synth/synthesize.py --run [--limit 50]    # synthesize (resumable; skips existing clips)
+  python synth/synthesize.py --voice dr_mohammed --dir outputs/synthetic_drmohammed --run
 
 Each sentence is spoken once, by the voice with the fewest characters so far, so the hours stay
-balanced across the voices in synth/voice_ids.json and no two voices share text.
+balanced across the voices in synth/voice_ids.json and no two voices share text. Voices marked
+"single": true (e.g. dr_mohammed) are only used when named with --voice.
 Output (git-ignored): outputs/synthetic/wavs/<id>.wav (mono 16-bit, 24 kHz) and
 outputs/synthetic/manifest.jsonl in the docs/architecture.md manifest format.
 """
@@ -22,10 +24,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from voices import API, ROOT, VOICE_IDS, load_env  # noqa: E402
 
-SYN = ROOT / "outputs" / "synthetic"
-SENTENCES = SYN / "sentences.jsonl"
-WAVS = SYN / "wavs"
-MANIFEST = SYN / "manifest.jsonl"
 RATE = 24000
 
 
@@ -57,15 +55,23 @@ def main():
     ap.add_argument("--seed", type=int, default=12)
     ap.add_argument("--workers", type=int, default=4, help="parallel requests (plan concurrency limit)")
     ap.add_argument("--limit", type=int, help="only the first N sentences (pilot)")
+    ap.add_argument("--voice", help="use only this voice from voice_ids.json")
+    ap.add_argument("--dir", default="outputs/synthetic", help="dataset folder with sentences.jsonl")
     ap.add_argument("--run", action="store_true")
     args = ap.parse_args()
 
+    syn = ROOT / args.dir
+    sentences_path, wavs, manifest = syn / "sentences.jsonl", syn / "wavs", syn / "manifest.jsonl"
     voices = json.loads(VOICE_IDS.read_text())
-    sentences = [json.loads(l) for l in SENTENCES.read_text().splitlines()]
+    if args.voice:
+        voices = {args.voice: voices[args.voice]}
+    else:
+        voices = {k: v for k, v in voices.items() if not v.get("single")}
+    sentences = [json.loads(l) for l in sentences_path.read_text().splitlines()]
     if args.limit:
         sentences = sentences[: args.limit]
     plan, load = assign(sentences, sorted(voices))
-    done = {json.loads(l)["id"] for l in MANIFEST.read_text().splitlines()} if MANIFEST.exists() else set()
+    done = {json.loads(l)["id"] for l in manifest.read_text().splitlines()} if manifest.exists() else set()
     todo = [(s, v) for s, v in plan if s["id"] not in done]
     chars = sum(len(s["text"]) for s, _ in todo)
     print(f"{len(voices)} voices, {len(sentences):,} sentences, {len(done):,} done, {len(todo):,} to do")
@@ -77,12 +83,12 @@ def main():
         return
 
     key = load_env()
-    WAVS.mkdir(parents=True, exist_ok=True)
+    wavs.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
 
     def one(s, v):
         pcm = tts(key, voices[v]["voice_id"], s["text"], args.model, args.seed)
-        path = WAVS / f"{s['id']}.wav"
+        path = wavs / f"{s['id']}.wav"
         with wave.open(str(path), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
@@ -92,11 +98,11 @@ def main():
             "id": s["id"], "audio_path": f"wavs/{path.name}", "text": s["text"], "text_norm": None,
             "speaker_id": v, "source": "synthetic", "duration_s": round(len(pcm) / 2 / RATE, 2),
             "emotion": None, "emotion_src": None, "split": "train",
-            "tts_model": args.model, "topic": s.get("topic"),
+            "tts_model": args.model, "topic": s.get("topic"), "phonemes": s.get("phonemes"),
         }
 
     total = 0.0
-    with MANIFEST.open("a") as f, ThreadPoolExecutor(args.workers) as pool:
+    with manifest.open("a") as f, ThreadPoolExecutor(args.workers) as pool:
         futures = {pool.submit(one, s, v): s["id"] for s, v in todo}
         for i, fut in enumerate(as_completed(futures), 1):
             try:
