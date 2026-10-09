@@ -1,0 +1,20 @@
+{
+  "_comment": "Task 1.2: synthetic Najdi speaker roster. Each voice differs in gender, age and timbre so the synthetic set has speaker variety. Edit descriptions here, then run synth/voices.py design.",
+  "design_model": "eleven_ttv_v3",
+  "preview_text": "هلا والله، وش علومك؟ عساك طيب. ترى أمس رحنا البر مع الشباب، والجو كان مرة حلو، وسوينا قهوة وجلسنا لين المغرب. إن شاء الله المرة الجاية تجي معنا ولا تتعذر.",
+  "accent_suffix": "Speaks the Najdi Arabic dialect of Riyadh, Saudi Arabia, with a native Najdi accent; not Modern Standard Arabic, not Egyptian or Levantine.",
+  "voices": [
+    {"name": "najdi_m_young_bright",   "gender": "male",   "age": "young",  "description": "Young Saudi man in his early 20s, bright energetic voice, medium-fast pace, clear studio recording"},
+    {"name": "najdi_m_young_soft",     "gender": "male",   "age": "young",  "description": "Young Saudi man in his mid 20s, soft calm voice, relaxed pace, slightly breathy, clear studio recording"},
+    {"name": "najdi_m_adult_deep",     "gender": "male",   "age": "adult",  "description": "Saudi man in his late 30s, deep resonant voice, steady confident pace, clear studio recording"},
+    {"name": "najdi_m_adult_warm",     "gender": "male",   "age": "adult",  "description": "Saudi man in his 40s, warm friendly mid-pitched voice, conversational pace, clear studio recording"},
+    {"name": "najdi_m_older_raspy",    "gender": "male",   "age": "older",  "description": "Older Saudi man in his 60s, slightly raspy low voice, slow deliberate pace, clear studio recording"},
+    {"name": "najdi_m_older_storyteller", "gender": "male", "age": "older", "description": "Older Saudi man in his late 50s, rich storytelling voice, expressive intonation, clear studio recording"},
+    {"name": "najdi_f_young_bright",   "gender": "female", "age": "young",  "description": "Young Saudi woman in her early 20s, bright lively voice, medium-fast pace, clear studio recording"},
+    {"name": "najdi_f_young_soft",     "gender": "female", "age": "young",  "description": "Young Saudi woman in her mid 20s, soft gentle voice, calm pace, clear studio recording"},
+    {"name": "najdi_f_adult_low",      "gender": "female", "age": "adult",  "description": "Saudi woman in her late 30s, lower-pitched smooth voice, steady pace, clear studio recording"},
+    {"name": "najdi_f_adult_warm",     "gender": "female", "age": "adult",  "description": "Saudi woman in her 40s, warm expressive mid-pitched voice, conversational pace, clear studio recording"},
+    {"name": "najdi_f_older_gentle",   "gender": "female", "age": "older",  "description": "Older Saudi woman in her 60s, gentle slightly husky voice, slow pace, clear studio recording"},
+    {"name": "najdi_f_older_firm",     "gender": "female", "age": "older",  "description": "Older Saudi woman in her late 50s, firm clear voice, measured pace, clear studio recording"}
+  ]
+}
