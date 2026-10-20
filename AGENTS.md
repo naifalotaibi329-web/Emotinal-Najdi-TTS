@@ -1,13 +1,14 @@
 # Emotional Najdi TTS: instructions for AI coding agents
 
 These instructions apply to every agent harness used on this repo (Claude Code, Codex, Prime Agent,
-or any other). The team workflow is defined in two skills, stored in the open Agent Skills format
+or any other). The team workflow is defined in three skills, stored in the open Agent Skills format
 (`SKILL.md` with `name` / `description` front matter):
 
 | Skill | File | When |
 |---|---|---|
 | `najdi-start` | `.agents/skills/najdi-start/SKILL.md` | Start of every session: who is working, on which task; resume it |
-| `najdi-commit` | `.agents/skills/najdi-commit/SKILL.md` | Every commit: document, commit, push; open PR when a task is done |
+| `najdi-commit` | `.agents/skills/najdi-commit/SKILL.md` | Every commit: document, commit, push |
+| `najdi-pr` | `.agents/skills/najdi-pr/SKILL.md` | Task done: open the PR to `main` with Naif Alotaibi as reviewer |
 
 If your harness loads skills automatically (Codex reads `.agents/skills/`, Claude Code reads
 `.claude/skills/`, which links to the same folders), use them by name. If it does not, **open the

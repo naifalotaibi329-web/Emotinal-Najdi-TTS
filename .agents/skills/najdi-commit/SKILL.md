@@ -108,12 +108,9 @@ One logical change per commit. If the diff mixes two tasks, split it into two co
 
 ## 7. Pull request when the task is done
 
-When the member says the task is finished (or all Next steps for the task are done), open a PR to
-`main` with `gh pr create` (if `gh` is not installed, give the member the compare link
-`https://github.com/naifalotaibi329-web/Emotinal-Najdi-TTS/compare/main...<branch>` instead), titled `[<task-id>] <task name>`, body = the latest worklog entry plus a
-checklist: docs updated, no data/secrets committed, results recorded. Request review from the
-task's **Reviewer** in the task table (for "All" tasks, any other member; for "-", the PM picks one),
-and mention the reviewer by name in the PR body so they are notified.
+When the member says the task is finished (or all Next steps for the task are done), follow the
+`najdi-pr` skill (`../najdi-pr/SKILL.md`): it checks the branch, writes the PR from the worklog, and
+requests review from Naif Alotaibi and the task's **Reviewer**.
 
 ## 8. Report back
 
