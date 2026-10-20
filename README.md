@@ -24,7 +24,8 @@ The skills live in `.agents/skills/` (Claude Code sees them through `.claude/ski
    reads where the task stopped, checks dependencies, and continues the work.
 2. When you finish a step, say **"commit my work"**. the agent (`najdi-commit` skill) documents it in
    `docs/worklog/<task-id>.md`, commits with the format `[<task-id>] <type>: <summary>`, and pushes.
-3. When a task is done, the agent opens a pull request to `main` for the PM to review.
+3. When a task is done, say **"open a PR"**. the agent (`najdi-pr` skill) opens a pull request to
+   `main` and requests review from Naif Alotaibi (plus the task's reviewer).
 
 Rules enforced by git hooks: commit messages need a task ID, no audio/data/model weights/secrets in
 git, every commit on a task branch is pushed automatically. Nobody commits directly to `main`.
