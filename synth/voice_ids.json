@@ -1,0 +1,69 @@
+{
+  "najdi_m_young_bright": {
+    "voice_id": "k13FCQytGiKAsp0vd5dm",
+    "gender": "male",
+    "age": "young"
+  },
+  "najdi_m_young_soft": {
+    "voice_id": "YaOkJJIWLyU6mJn73IpF",
+    "gender": "male",
+    "age": "young"
+  },
+  "najdi_m_adult_deep": {
+    "voice_id": "OiRXxk7YVmRoP52CVpP2",
+    "gender": "male",
+    "age": "adult"
+  },
+  "najdi_m_adult_warm": {
+    "voice_id": "OqmStAE0a6S9f2yILffM",
+    "gender": "male",
+    "age": "adult"
+  },
+  "najdi_m_older_raspy": {
+    "voice_id": "InuOstAuoWylnN4uIR5v",
+    "gender": "male",
+    "age": "older"
+  },
+  "najdi_m_older_storyteller": {
+    "voice_id": "p4obNVvMXW4RfRLkifkl",
+    "gender": "male",
+    "age": "older"
+  },
+  "najdi_f_young_bright": {
+    "voice_id": "1Jpo2qY1yeInbqWKkkfj",
+    "gender": "female",
+    "age": "young"
+  },
+  "najdi_f_young_soft": {
+    "voice_id": "D5VIVypmDzqaNSdk9sae",
+    "gender": "female",
+    "age": "young"
+  },
+  "najdi_f_adult_low": {
+    "voice_id": "damHtVyruKDMLvZ77Eau",
+    "gender": "female",
+    "age": "adult"
+  },
+  "najdi_f_adult_warm": {
+    "voice_id": "eqHr3JwXvrw8I9EnjRFa",
+    "gender": "female",
+    "age": "adult"
+  },
+  "najdi_f_older_gentle": {
+    "voice_id": "CmsGT8cs3P7EQJBW0lkb",
+    "gender": "female",
+    "age": "older"
+  },
+  "najdi_f_older_firm": {
+    "voice_id": "HKmrvHBucbkXBbPEWwm8",
+    "gender": "female",
+    "age": "older"
+  },
+  "dr_mohammed": {
+    "voice_id": "S8NHftX7enXMdfWlxpt6",
+    "gender": "male",
+    "age": "young",
+    "single": true,
+    "note": "cloned voice; Naif confirmed consent for cloning, training and publication on 2026-10-10; phoneme-balanced single-speaker set"
+  }
+}
