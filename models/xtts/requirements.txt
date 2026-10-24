@@ -1,1 +1,4 @@
 coqui-tts
+# torchaudio >= 2.9 loads audio through torchcodec, which needs shared FFmpeg libraries
+torch<2.9
+torchaudio<2.9
