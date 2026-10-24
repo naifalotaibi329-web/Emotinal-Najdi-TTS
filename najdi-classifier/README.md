@@ -37,11 +37,16 @@ features and model stay out of git (`outputs/`).
 ## 2. Train (notebook)
 
 ```bash
-uv pip install --python eval/.venv/bin/python -r najdi-classifier/requirements.txt
-eval/.venv/bin/jupyter lab najdi-classifier/najdi_classifier.ipynb
-# or headless:
-eval/.venv/bin/jupyter nbconvert --to notebook --execute --inplace najdi-classifier/najdi_classifier.ipynb
+uv venv najdi-classifier/.venv --python 3.11
+uv pip install --python najdi-classifier/.venv/bin/python -r najdi-classifier/requirements.txt ipykernel
+najdi-classifier/.venv/bin/python -m ipykernel install --user --name najdi-classifier --display-name "Python (najdi-classifier)"
+
+najdi-classifier/.venv/bin/jupyter lab najdi-classifier/najdi_classifier.ipynb     # kernel: Python (najdi-classifier)
+# or headless (feature extraction takes ~1 h on an M5; caffeinate keeps the Mac awake):
+caffeinate -i najdi-classifier/.venv/bin/jupyter nbconvert --to notebook --execute --inplace \
+  --ExecutePreprocessor.timeout=-1 najdi-classifier/najdi_classifier.ipynb
 ```
+In VS Code / Cursor: open the notebook → Select Kernel → "Python (najdi-classifier)".
 
 Writes `outputs/najdi-classifier/model.joblib` (+ `model.json` with layer, C, test scores).
 

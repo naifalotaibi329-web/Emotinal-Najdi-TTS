@@ -4,3 +4,4 @@ pandas
 joblib
 jupyter
 nbformat
+ipykernel
