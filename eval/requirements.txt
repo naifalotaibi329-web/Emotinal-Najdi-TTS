@@ -3,3 +3,4 @@ torchaudio
 transformers
 librosa
 numpy
+speechbrain
