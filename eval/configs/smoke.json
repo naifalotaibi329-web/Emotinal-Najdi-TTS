@@ -56,6 +56,9 @@
       "backend": "ecapa",
       "model": "speechbrain/spkrec-ecapa-voxceleb"
     },
+    "najdi": {
+      "model": "outputs/najdi-classifier/model.joblib"
+    },
     "emotion": null
   }
 }
