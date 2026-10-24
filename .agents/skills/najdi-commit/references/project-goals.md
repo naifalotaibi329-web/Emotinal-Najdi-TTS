@@ -40,7 +40,7 @@ contribution · a production product.
 |---|---|---|---|---|---|
 | 0.1 | Review relevant work | All | All | - | Phase 2 |
 | 0.2 | Design system architecture | Mohammed Aldekhiyl, Naif Alotaibi | Mohammed Alasiri | 0.1 | Phase 2 |
-| 0.3 | Write evaluation plan | Mohammed Alasiri | Meshal Almutairi | 0.1 | Phase 2 |
+| 0.3 | Write evaluation plan | Waleed Almutairi | Meshal Almutairi | 0.1 | Phase 2 |
 | 0.4 | Build held-out Najdi test set | Mohammed Alasiri | Meshal Almutairi | 0.3 | Phase 2 |
 | 0.5 | Check dataset licensing | Mohammed Aldekhiyl | - | - | Phase 2 |
 | 1.1 | Filter 20–30 hours from the SADA dataset | Naif Alotaibi | Mohammed Alasiri | 0.5 | Phase 2 |
@@ -55,7 +55,7 @@ contribution · a production product.
 | 2.4 | Zero-shot emotion prompting with the emotional reference set (RQ3) | Waleed Almutairi, Mohammed Aldekhiyl | Meshal Almutairi | 2.2, 1.3 | Phase 3 |
 | 2.5 | Train emotional system in 3 categories (happy, sad, anger) | Waleed Almutairi, Mohammed Aldekhiyl | Meshal Almutairi | 2.2, 1.4 | Phase 3 |
 | 2.6 | Improve based on results | All | All | 3.7 | Phase 3 |
-| 3.1 | Build evaluation pipeline with automated metric evaluation for different TTS models | Mohammed Alasiri | Meshal Almutairi | 0.4 | Phase 2 |
+| 3.1 | Build evaluation pipeline with automated metric evaluation for different TTS models | Naif Alotaibi | Meshal Almutairi | 0.4 | Phase 2 |
 | 3.2 | Build evaluation pipeline for STT on podcasts and select the best model | Meshal Almutairi | Naif Alotaibi | - | Phase 2 |
 | 3.3 | Baseline: pretrained model before fine-tuning (RQ1) | Mohammed Alasiri | Meshal Almutairi | 2.1 | Phase 3 |
 | 3.4 | Intelligibility metric (CER/WER) | Meshal Almutairi | Naif Alotaibi | 3.2 | Phase 3 |
@@ -72,10 +72,10 @@ contribution · a production product.
 Mohammed Aldekhiyl is the project manager (PM). Use this section when a member gives only their name.
 
 - **Mohammed Aldekhiyl**: owns 0.2, 0.5, 1.3, 1.4, 2.4, 2.5, 3.7 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews -
-- **Naif Alotaibi**: owns 0.2, 1.1, 1.2, 1.6, 4.2 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 1.5, 3.2, 3.4
-- **Mohammed Alasiri**: owns 0.3, 0.4, 2.1, 3.1, 3.3, 4.1 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 0.2, 1.1, 1.2, 1.6, 4.2
+- **Naif Alotaibi**: owns 0.2, 1.1, 1.2, 1.6, 3.1, 4.2 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 1.5, 3.2, 3.4
+- **Mohammed Alasiri**: owns 0.4, 2.1, 3.3, 4.1 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 0.2, 1.1, 1.2, 1.6, 4.2
 - **Meshal Almutairi**: owns 1.5, 3.2, 3.4 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews 0.3, 0.4, 1.3, 1.4, 2.1, 2.4, 2.5, 3.1, 3.3, 3.5, 4.1
-- **Waleed Almutairi**: owns 1.3, 1.4, 2.4, 2.5, 3.5 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews -
+- **Waleed Almutairi**: owns 0.3, 1.3, 1.4, 2.4, 2.5, 3.5 · shared with everyone: 0.1, 2.2, 2.3, 2.6, 3.6, 4.3, 4.4 · reviews -
 
 "All" tasks are shared by the whole team; any other member can approve their PR.
 Tasks with reviewer "-" are reviewed by any member the PM picks.
