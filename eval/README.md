@@ -23,7 +23,7 @@ python eval/make_smoke_set.py                                         # 20-item 
 eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json    # synth + score + report
 eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json --stage synth --systems f5tts
 eval/.venv/bin/python eval/calibrate_speaker_sim.py --config eval/configs/smoke.json --systems f5tts,xtts
-eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json --stage score --only najdi   # add one metric
+eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json --stage score --only dialect   # add one metric
 ```
 
 Results: `outputs/eval/<config name>/results.md` and `summary.json` (git-ignored; copy the table
@@ -53,7 +53,7 @@ To score a fine-tuned checkpoint, add a system with the same adapter and `ckpt_f
 | CER/item ≤1 | mean per-item CER, each item capped at 1 | an STT hallucination loop can push one item far above 1 |
 | Speaker sim | cosine of ECAPA-TDNN embeddings (SpeechBrain, VoxCeleb), output vs reference clip | measures voice timbre, not language; `eval/calibrate_speaker_sim.py` checks a backend separates voices (ECAPA: AUC 0.988, EER 4.8%) |
 | RTF | synthesis seconds / audio seconds, model loading excluded | for the 2.1 GPU budget |
-| P(Najdi) | SADA-trained dialect classifier (`najdi-classifier/`) on each output | proposal, pending 0.3; needs `outputs/najdi-classifier/model.joblib` |
+| P(dialect) | SADA-trained dialect-vs-MSA classifier (`najdi-classifier/`) on each output | proposal, pending 0.3; does **not** separate Najdi from Hijazi/Khaliji (that needs the marker test set or the 3.6 listening test); needs `outputs/najdi-classifier/model.joblib` |
 | Emotion accuracy | not yet | needs the 3.5 classifier |
 
 The `groundtruth` system scores the real test recordings: its CER/WER is the STT error floor, and

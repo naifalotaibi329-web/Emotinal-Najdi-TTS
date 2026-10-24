@@ -1,15 +1,18 @@
-"""Task 3.1: Najdi dialect scorer, shared by the training notebook and the eval pipeline.
+"""Task 3.1: dialect-vs-MSA scorer, shared by the training notebook and the eval pipeline.
 
 Features: mean-pooled hidden states of a Whisper encoder (over the real audio frames only) at chosen
-layers. Classifier: logistic regression on one layer, trained in najdi_classifier.ipynb on SADA
-dialect labels. The trained bundle (git-ignored) is outputs/najdi-classifier/model.joblib.
+layers, concatenated. Model: chosen by show-grouped cross-validation in najdi_classifier.ipynb, trained
+on SADA (MSA vs every spoken dialect). The trained bundle (git-ignored) is
+outputs/najdi-classifier/model.joblib. A 5-class Najdi / Hijazi / Khaliji classifier was tried first
+and does not generalize to unseen shows (docs/worklog/3.1.md), so the score is P(dialect), not P(Najdi).
 
-  from najdi_score import NajdiScorer
-  scorer = NajdiScorer("outputs/najdi-classifier/model.joblib")
-  scorer.proba(audio_16k)   # {"Najdi": 0.91, "Hijazi": 0.03, ...}
+  from najdi_score import DialectScorer
+  scorer = DialectScorer("outputs/najdi-classifier/model.joblib")
+  scorer.p_dialect(audio_16k)   # 0.97 -> sounds like spoken dialect, 0.05 -> sounds like MSA
 """
 
 import numpy as np
+from sklearn.base import BaseEstimator, ClassifierMixin
 
 SR = 16000
 FRAMES_PER_S = 50  # Whisper encoder output rate (30 s -> 1500 frames)
@@ -56,19 +59,89 @@ def load_audio(path):
     return audio
 
 
-class NajdiScorer:
+def _head(n_layers, dim, hidden, dropout):
+    import torch
+    from torch import nn
+
+    class Head(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w = nn.Parameter(torch.zeros(n_layers))
+            self.net = nn.Sequential(nn.LayerNorm(dim), nn.Dropout(dropout), nn.Linear(dim, hidden), nn.GELU(),
+                                     nn.Dropout(dropout), nn.Linear(hidden, 1))
+
+        def forward(self, x):  # x: batch x layers x dim
+            return self.net((torch.softmax(self.w, 0)[None, :, None] * x).sum(1)).squeeze(1)
+
+    return Head()
+
+
+class LayerWeightedMLP(ClassifierMixin, BaseEstimator):
+    """Binary neural head (SUPERB-style): learned softmax weights over the layers, then a one-hidden-layer
+    MLP, class-weighted. Input: the layers' pooled vectors concatenated (n x layers*dim)."""
+
+    def __init__(self, n_layers=7, hidden=256, dropout=0.7, weight_decay=0.1, epochs=40, lr=1e-3, seed=7):
+        self.n_layers, self.hidden, self.dropout = n_layers, hidden, dropout
+        self.weight_decay, self.epochs, self.lr, self.seed = weight_decay, epochs, lr, seed
+
+    def _x(self, x):
+        import torch
+
+        x = (np.asarray(x, dtype=np.float32) - self.mu_) / self.sd_
+        return torch.tensor(x.reshape(len(x), self.n_layers, -1))
+
+    def fit(self, x, y):
+        import torch
+
+        torch.manual_seed(self.seed)
+        self.classes_ = np.unique(y)
+        x = np.asarray(x, dtype=np.float32)
+        self.mu_, self.sd_ = x.mean(0), x.std(0) + 1e-5
+        xt, yt = self._x(x), torch.tensor((np.asarray(y) == self.classes_[1]).astype(np.float32))
+        net = _head(self.n_layers, x.shape[1] // self.n_layers, self.hidden, self.dropout)
+        opt = torch.optim.AdamW(net.parameters(), self.lr, weight_decay=self.weight_decay)
+        pos = yt.mean()
+        loss = torch.nn.BCEWithLogitsLoss(pos_weight=(1 - pos) / pos)
+        for _ in range(self.epochs):
+            net.train()
+            for b in torch.randperm(len(xt)).split(64):
+                opt.zero_grad()
+                loss(net(xt[b]), yt[b]).backward()
+                opt.step()
+        # plain arrays, so the fitted model pickles without torch classes
+        self.state_ = {k: v.detach().numpy() for k, v in net.state_dict().items()}
+        self.dim_ = x.shape[1] // self.n_layers
+        return self
+
+    def layer_weights(self):
+        w = np.exp(self.state_["w"] - self.state_["w"].max())
+        return w / w.sum()
+
+    def predict_proba(self, x):
+        import torch
+
+        net = _head(self.n_layers, self.dim_, self.hidden, self.dropout)
+        net.load_state_dict({k: torch.tensor(v) for k, v in self.state_.items()})
+        with torch.no_grad():
+            p = torch.sigmoid(net.eval()(self._x(x))).numpy()
+        return np.stack([1 - p, p], 1)
+
+    def predict(self, x):
+        return self.classes_[(self.predict_proba(x)[:, 1] > 0.5).astype(int)]
+
+
+class DialectScorer:
     def __init__(self, model_path, device="auto"):
         import joblib
 
         self.bundle = joblib.load(model_path)
         self.encoder = WhisperEncoder(self.bundle["encoder"], device)
-        self.classes = list(self.bundle["clf"].classes_)
 
     def proba(self, audio):
-        b = self.bundle
-        x = self.encoder(audio, [b["layer"]])[b["layer"]][None]
-        p = b["clf"].predict_proba(b["scaler"].transform(x))[0]
-        return dict(zip(self.classes, map(float, p)))
+        layers, model = self.bundle["layers"], self.bundle["model"]
+        f = self.encoder(audio, layers)
+        p = model.predict_proba(np.concatenate([f[l] for l in layers])[None])[0]
+        return dict(zip(model.classes_, map(float, p)))
 
-    def p_najdi(self, audio):
-        return self.proba(audio)["Najdi"]
+    def p_dialect(self, audio):
+        return self.proba(audio)["Dialect"]

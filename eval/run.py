@@ -142,7 +142,7 @@ def summarize(cfg, items, run_dir, name):
         # STT hallucination loops can push one item's CER far above 1; this mean caps each item at 1
         s["cer_item_capped"] = statistics.fmean(min(r["cer"], 1.0) for r in rows)
     s["speaker_sim"], s["speaker_sim_sd"] = mean_sd(r.get("speaker_sim") for r in rows)
-    s["p_najdi"], s["p_najdi_sd"] = mean_sd(r.get("p_najdi") for r in rows)
+    s["p_dialect"], s["p_dialect_sd"] = mean_sd(r.get("p_dialect") for r in rows)
     s["duration_s"] = sum(r["duration_s"] for r in rows)
     if log:  # real-time factor: synthesis seconds per second of audio, model loading excluded
         s["rtf"] = sum(r["seconds"] for r in log) / max(sum(r["audio_s"] for r in log), 1e-9)
@@ -168,17 +168,18 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
         lines += ["> **Not reportable.** This test set is not the 0.4 held-out set; use these numbers only to "
                   "check the pipeline.", ""]
     lines += [f"{len(test)} test items · commit `{meta['code_commit']}` · test set sha256 `{meta['test_sha256'][:12]}`",
-              "", "| System | Scored | UTMOS ↑ | CER ↓ | WER ↓ | CER/item ≤1 ↓ | Speaker sim ↑ | P(Najdi) ↑ | RTF ↓ |",
+              "", "| System | Scored | UTMOS ↑ | CER ↓ | WER ↓ | CER/item ≤1 ↓ | Speaker sim ↑ | P(dialect) ↑ | RTF ↓ |",
               "|---|---|---|---|---|---|---|---|---|"]
     for s in summary:
         lines.append(f"| {s['system']} | {s['scored']}/{s['items']} | {fmt(s['utmos'], 2)} ± {fmt(s['utmos_sd'], 2)} | "
                      f"{fmt(s.get('cer'))} | {fmt(s.get('wer'))} | {fmt(s.get('cer_item_capped'))} | {fmt(s['speaker_sim'])} | "
-                     f"{fmt(s['p_najdi'])} | {fmt(s.get('rtf'), 2)} |")
+                     f"{fmt(s['p_dialect'])} | {fmt(s.get('rtf'), 2)} |")
     lines += ["", "UTMOS is English-trained (secondary only). CER/WER are corpus-level after the light evaluation "
               "normalizer in eval/metrics.py; they include the STT model's own errors (see the groundtruth row). "
               "CER/item ≤1 is the mean per-item CER with each item capped at 1, so one hallucinated transcript "
               "cannot dominate. "
-              "Speaker sim compares each output with its reference clip.", ""]
+              "Speaker sim compares each output with its reference clip. "
+              "P(dialect) is the probability of spoken dialect rather than MSA; it does not tell Najdi from other dialects.", ""]
     (run_dir / "results.md").write_text("\n".join(lines))
     print("\n".join(lines))
     incomplete = [s["system"] for s in summary if s["scored"] < s["items"]]
@@ -193,7 +194,7 @@ def main():
     ap.add_argument("--systems", help="comma-separated subset of the config's systems")
     ap.add_argument("--device", default="auto", help="cuda, mps, cpu or auto")
     ap.add_argument("--rescore", action="store_true", help="drop existing scores (after changing a metric)")
-    ap.add_argument("--only", help="comma-separated metrics (e.g. najdi) to add to existing scores, others kept")
+    ap.add_argument("--only", help="comma-separated metrics (e.g. dialect) to add to existing scores, others kept")
     args = ap.parse_args()
 
     cfg, test, refs = load_config(args.config)

@@ -1,14 +1,19 @@
-# najdi-classifier/: automatic Najdi-ness score (task 3.1)
+# najdi-classifier/: automatic dialect-vs-MSA score (task 3.1)
 
-A speech dialect classifier trained on SADA dialect labels. Its P(Najdi) is the `najdi` metric of the
-evaluation pipeline (`eval/`). Proposal and open decisions: `docs/najdi-measure-proposal.md` (pending
-agreement in 0.3 / 0.4).
+A speech classifier trained on SADA dialect labels. Its P(dialect), the probability that a clip sounds
+like spoken dialect rather than MSA, is the `dialect` metric of the evaluation pipeline (`eval/`).
+Proposal and open decisions: `docs/najdi-measure-proposal.md` (pending agreement in 0.3 / 0.4).
+
+A 5-class Najdi / Hijazi / Khaliji / MSA / Other classifier was tried first: on unseen shows it reaches
+only macro-F1 ≈ 0.44 and Najdi-vs-rest AUC ≈ 0.63, and a text classifier on SADA's own transcripts does
+no better, so SADA's short TV segments do not support a Najdi score. Dialect vs MSA does generalize.
+Najdi vs other Saudi dialects needs the marker test set (proposal option B) or the 3.6 listening test.
 
 | File | What |
 |---|---|
 | `sada_fetch.py` | On the storage server (standard library only): SADA metadata, selection, episode download, segment cutting |
-| `najdi_classifier.ipynb` | Features, training, test on unseen shows, sanity check on TTS outputs, saves the model |
-| `najdi_score.py` | Whisper-encoder features + `NajdiScorer`, shared by the notebook and `eval/metrics.py` |
+| `najdi_classifier.ipynb` | Features, 5-class negative result, model comparison by show-grouped CV, test on unseen shows, sanity check on TTS outputs, saves the model |
+| `najdi_score.py` | Whisper-encoder features, the `LayerWeightedMLP` neural head, `DialectScorer`; shared by the notebook and `eval/metrics.py` |
 
 ## 1. Data (storage server)
 
@@ -42,26 +47,30 @@ uv pip install --python najdi-classifier/.venv/bin/python -r najdi-classifier/re
 najdi-classifier/.venv/bin/python -m ipykernel install --user --name najdi-classifier --display-name "Python (najdi-classifier)"
 
 najdi-classifier/.venv/bin/jupyter lab najdi-classifier/najdi_classifier.ipynb     # kernel: Python (najdi-classifier)
-# or headless (feature extraction takes ~1 h on an M5; caffeinate keeps the Mac awake):
+# or headless (feature extraction takes ~1 h on an M5, then cached; the model comparison ~10 min;
+# caffeinate keeps the Mac awake):
 caffeinate -i najdi-classifier/.venv/bin/jupyter nbconvert --to notebook --execute --inplace \
   --ExecutePreprocessor.timeout=-1 najdi-classifier/najdi_classifier.ipynb
 ```
 In VS Code / Cursor: open the notebook → Select Kernel → "Python (najdi-classifier)".
 
-Writes `outputs/najdi-classifier/model.joblib` (+ `model.json` with layer, C, test scores).
+Candidates (logistic regression, RBF-SVM, gradient boosting, a class-weighted neural head with learned
+layer weights) are compared by 5-fold CV grouped by TV show on train + valid; the best by CV AUC is refit
+and reported once on the test shows. Writes `outputs/najdi-classifier/model.joblib` (+ `model.json` with
+the chosen model, layers, CV and test scores).
 
 ## 3. Use
 
 ```python
-from najdi_score import NajdiScorer, load_audio
-NajdiScorer("outputs/najdi-classifier/model.joblib").proba(load_audio("clip.wav"))
+from najdi_score import DialectScorer, load_audio
+DialectScorer("outputs/najdi-classifier/model.joblib").p_dialect(load_audio("clip.wav"))   # 0..1
 ```
 
-In the eval pipeline, set `"najdi": {"model": "outputs/najdi-classifier/model.joblib"}` under
-`metrics`, then `eval/.venv/bin/python eval/run.py --config <cfg> --stage score --only najdi`.
+In the eval pipeline, set `"dialect": {"model": "outputs/najdi-classifier/model.joblib"}` under
+`metrics`, then `eval/.venv/bin/python eval/run.py --config <cfg> --stage score --only dialect`.
 
 ## Classes
 
-Najdi, Hijazi, Khaliji, ModernStandardArabic, Other (Shamali, Janubi, Levantine, Egyptian, Iraqi,
+The model predicts MSA vs Dialect (every other label). SADA labels used: Najdi, Hijazi, Khaliji, ModernStandardArabic, Other (Shamali, Janubi, Levantine, Egyptian, Iraqi,
 Yemeni, Maghrebi; Shamali and Janubi have under 30 clean segments each). Only clean, single-speaker,
 3–15 s segments are used. Each TV show is in exactly one of train / valid / test.

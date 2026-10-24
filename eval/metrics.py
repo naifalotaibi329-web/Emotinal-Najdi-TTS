@@ -5,7 +5,8 @@
   placeholder (Whisper) until 3.2 selects one; set it in the eval config. Task 3.4 owns the final metric.
 - speaker_sim: cosine similarity of speaker embeddings (ECAPA-TDNN or WavLM x-vector, set in the config)
   between the output and its reference clip. eval/calibrate_speaker_sim.py checks which one separates voices.
-- najdi: P(Najdi) from the SADA-trained dialect classifier (najdi-classifier/; proposal pending in 0.3).
+- dialect: P(dialect), the probability that the clip is spoken dialect rather than MSA, from a SADA-trained
+  classifier (najdi-classifier/; proposal pending in 0.3). It does not separate Najdi from other dialects.
 - emotion: slot for the 3.5 classifier (not available yet).
 All models load lazily, once, on the first item.
 """
@@ -90,7 +91,7 @@ class Metrics:
     def __init__(self, cfg, device="auto"):
         self.cfg = cfg
         self.device = device_name(device)
-        self._utmos = self._asr = self._sv = self._najdi = None
+        self._utmos = self._asr = self._sv = self._dialect = None
 
     def describe(self):
         """What produced the numbers, saved with every run."""
@@ -143,20 +144,19 @@ class Metrics:
     def speaker_sim(self, audio, ref_audio):
         return float(np.dot(self.embed(audio), self.embed(ref_audio)))
 
-    # --- Najdi-ness -------------------------------------------------------------------------------
-    def najdi(self, audio):
-        if self._najdi is None:
+    # --- dialect vs MSA ---------------------------------------------------------------------------
+    def dialect(self, audio):
+        if self._dialect is None:
             import sys
 
             sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "najdi-classifier"))
-            from najdi_score import NajdiScorer
+            from najdi_score import DialectScorer
 
-            model = Path(self.cfg["najdi"]["model"])
+            model = Path(self.cfg["dialect"]["model"])
             if not model.is_absolute():
                 model = Path(__file__).resolve().parent.parent / model
-            self._najdi = NajdiScorer(model, self.device)
-        p = self._najdi.proba(audio)
-        return {"p_najdi": p["Najdi"], "dialect_top": max(p, key=p.get)}
+            self._dialect = DialectScorer(model, self.device)
+        return {"p_dialect": self._dialect.p_dialect(audio)}
 
     # --- all metrics for one clip ----------------------------------------------------------------
     def score(self, wav_path, target_text, ref_path):
@@ -168,8 +168,8 @@ class Metrics:
             row |= self.asr(audio, target_text)
         if self.cfg.get("speaker_sim") is not None:
             row["speaker_sim"] = self.speaker_sim(audio, load_audio(ref_path))
-        if self.cfg.get("najdi") is not None:
-            row |= self.najdi(audio)
+        if self.cfg.get("dialect") is not None:
+            row |= self.dialect(audio)
         if self.cfg.get("emotion") is not None:
             raise NotImplementedError("emotion accuracy needs the 3.5 classifier; set metrics.emotion to null")
         return row

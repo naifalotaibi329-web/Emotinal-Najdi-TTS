@@ -21,6 +21,11 @@ is small, and cannot be rerun for every checkpoint or for the 2.1 model choice.
 - Sanity anchors: real Najdi clips (high), MSA clips (low), pretrained XTTS (expected low).
 - Off-the-shelf Arabic dialect-ID models are a fallback, but they work at country level ("Saudi"
   mixes Najdi and Hijazi), so a SADA-trained model fits our question better.
+- **Update (2026-10-24, built in `najdi-classifier/`):** the 5-class version does not generalize to
+  unseen TV shows (Najdi-vs-rest AUC ≈ 0.63; a text classifier on SADA's transcripts is no better, so
+  the short segments rarely carry a usable dialect cue). **Dialect vs MSA** does generalize (test AUC
+  ≈ 0.93), so A is now **P(dialect)**: it measures "sounds like dialect, not MSA", the failure heard in
+  pretrained XTTS. Najdi vs Hijazi/Khaliji then rests on B and the 3.6 listening test. For 0.3 to agree.
 
 ### B. Najdi marker test set (explains the score)
 - 100–200 sentences, each with tagged positions where Najdi and MSA pronunciation differ, for example:
