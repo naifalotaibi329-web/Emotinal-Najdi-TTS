@@ -54,6 +54,7 @@ def item_paths(cfg, test, refs):
             "text": t.get("text_norm") or t["text"],
             "ref_audio": ref_root / r["ref_audio"],
             "ref_text": r["ref_text"],
+            "ref_extra": [ref_root / x for x in r.get("ref_extra", [])],
         }
     return out
 
@@ -65,7 +66,8 @@ def synth(cfg, items, run_dir, systems, device):
             continue
         d = run_dir / name
         jobs = [{"id": i, "text": p["text"], "ref_audio": str(p["ref_audio"]), "ref_text": p["ref_text"],
-                 "out": str(d / "wavs" / f"{i}.wav")} for i, p in items.items()]
+                 "ref_extra": [str(x) for x in p["ref_extra"]], "out": str(d / "wavs" / f"{i}.wav")}
+                for i, p in items.items()]
         write_jsonl(d / "jobs.jsonl", jobs)
         python = resolve(sysc["python"])
         if not python.exists():

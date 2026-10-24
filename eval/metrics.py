@@ -3,13 +3,15 @@
 - utmos: UTMOS22 strong (SpeechMOS). Naturalness, secondary only: the predictor is English-trained.
 - asr: transcribe with an STT model and compare with the target text -> CER / WER. The STT model is a
   placeholder (Whisper) until 3.2 selects one; set it in the eval config. Task 3.4 owns the final metric.
-- speaker_sim: cosine similarity of WavLM x-vectors between the output and its reference clip.
+- speaker_sim: cosine similarity of speaker embeddings (ECAPA-TDNN or WavLM x-vector, set in the config)
+  between the output and its reference clip. eval/calibrate_speaker_sim.py checks which one separates voices.
 - emotion: slot for the 3.5 classifier (not available yet).
 All models load lazily, once, on the first item.
 """
 
 import re
 import unicodedata
+from pathlib import Path
 
 import numpy as np
 
@@ -60,6 +62,29 @@ def device_name(name="auto"):
     return "cpu"
 
 
+def load_speaker_model(cfg, device):
+    """Return audio (16 kHz float array) -> speaker embedding, for the backend named in the config:
+    "ecapa" (SpeechBrain ECAPA-TDNN, VoxCeleb) or "wavlm" (WavLM x-vector)."""
+    import torch
+
+    backend = cfg.get("backend", "wavlm")
+    if backend == "ecapa":
+        from speechbrain.inference.speaker import EncoderClassifier
+
+        name = cfg.get("model", "speechbrain/spkrec-ecapa-voxceleb")
+        dev = "cpu" if device == "mps" else device  # small model; some SpeechBrain ops lack MPS kernels
+        model = EncoderClassifier.from_hparams(source=name, run_opts={"device": dev},
+                                               savedir=str(Path.home() / ".cache" / "speechbrain" / name.replace("/", "--")))
+        return lambda audio: model.encode_batch(torch.from_numpy(audio).unsqueeze(0).to(dev))
+    if backend == "wavlm":
+        from transformers import AutoFeatureExtractor, WavLMForXVector
+
+        name = cfg.get("model", "microsoft/wavlm-base-plus-sv")
+        fe, model = AutoFeatureExtractor.from_pretrained(name), WavLMForXVector.from_pretrained(name).to(device).eval()
+        return lambda audio: model(**fe(audio, sampling_rate=SR, return_tensors="pt").to(device)).embeddings[0]
+    raise ValueError(f"unknown speaker_sim backend: {backend}")
+
+
 class Metrics:
     def __init__(self, cfg, device="auto"):
         self.cfg = cfg
@@ -107,17 +132,12 @@ class Metrics:
     # --- speaker similarity ----------------------------------------------------------------------
     def embed(self, audio):
         import torch
-        from transformers import AutoFeatureExtractor, WavLMForXVector
 
         if self._sv is None:
-            name = self.cfg["speaker_sim"].get("model", "microsoft/wavlm-base-plus-sv")
-            self._sv = (AutoFeatureExtractor.from_pretrained(name),
-                        WavLMForXVector.from_pretrained(name).to(self.device).eval())
-        fe, model = self._sv
-        inputs = fe(audio, sampling_rate=SR, return_tensors="pt").to(self.device)
+            self._sv = load_speaker_model(self.cfg["speaker_sim"], self.device)
         with torch.no_grad():
-            emb = model(**inputs).embeddings[0]
-        return torch.nn.functional.normalize(emb, dim=-1).cpu().numpy()
+            emb = self._sv(audio)
+        return torch.nn.functional.normalize(emb.flatten(), dim=-1).cpu().numpy()
 
     def speaker_sim(self, audio, ref_audio):
         return float(np.dot(self.embed(audio), self.embed(ref_audio)))

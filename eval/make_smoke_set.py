@@ -6,7 +6,8 @@
 NOT the held-out test set (that is task 0.4). These clips come from the 1.2 training data, so scores
 on them only show that the pipeline runs; never report them as results.
 Each test item gets one fixed reference clip of the same speaker (the voice prompt), drawn from a
-disjoint pool so no item is its own prompt.
+disjoint pool so no item is its own prompt. `ref_extra` lists more clips of that speaker, up to
+--extra-ref-seconds in total; only systems that set "extra_refs" use them (a side experiment).
 Output (git-ignored): outputs/eval/smoke/test.jsonl and outputs/eval/smoke/refs.jsonl.
 """
 
@@ -24,6 +25,7 @@ def main():
     ap.add_argument("--source", default="outputs/synthetic_drmohammed", help="dataset folder with manifest.jsonl")
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=31)
+    ap.add_argument("--extra-ref-seconds", type=float, default=20.0, help="main + extra reference audio per item")
     ap.add_argument("--out", default=str(EVAL_OUT / "smoke"))
     args = ap.parse_args()
 
@@ -44,6 +46,15 @@ def main():
             sys.exit(f"No reference clip for speaker {t['speaker_id']}")
         ref = same[len(refs) % len(same)]
         refs.append({"id": t["id"], "ref_id": ref["id"], "ref_audio": ref["audio_path"], "ref_text": ref["text"]})
+    for r, t in zip(refs, test):
+        same = [p for p in pool if p["speaker_id"] == t["speaker_id"] and p["id"] != r["ref_id"]]
+        total, extra = next(p["duration_s"] for p in pool if p["id"] == r["ref_id"]), []
+        for p in same:
+            if total >= args.extra_ref_seconds:
+                break
+            extra.append(p["audio_path"])
+            total += p["duration_s"]
+        r["ref_extra"] = extra
     test = [{**t, "split": "smoke"} for t in test]
 
     out = Path(args.out)

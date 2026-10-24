@@ -1,0 +1,58 @@
+# Proposal: an automatic Najdi-ness measure
+
+From task 3.1 (Naif Alotaibi). For decision in **0.3 evaluation plan** (Waleed Almutairi) and
+**0.4 held-out test set** (Mohammed Alasiri). Status: **proposal, not agreed**.
+
+## Problem
+
+On the 3.1 smoke set, pretrained XTTS reached CER 4.2% (real recordings: 1.4%), but a native listener
+heard **MSA, not Najdi**. UTMOS, CER/WER and speaker similarity all miss the dialect, so RQ1
+("natural Najdi-dialect speech") would rest only on the 3.6 listening test. That test comes late,
+is small, and cannot be rerun for every checkpoint or for the 2.1 model choice.
+
+## Proposal: two automatic measures, validated against the listening test
+
+### A. Najdi dialect classifier (overall score)
+- A speech classifier trained on **SADA's dialect labels**: Najdi against Hijazi, Khaleeji, MSA and
+  the other dialects. 1.1 should confirm the labels and speaker IDs are usable.
+- Features from a pretrained multilingual speech encoder (e.g. MMS / XLS-R) with a small classifier
+  on top. Split by speaker so it learns dialect, not voices.
+- Metric: mean **P(Najdi)** over a system's outputs on the test set.
+- Sanity anchors: real Najdi clips (high), MSA clips (low), pretrained XTTS (expected low).
+- Off-the-shelf Arabic dialect-ID models are a fallback, but they work at country level ("Saudi"
+  mixes Najdi and Hijazi), so a SADA-trained model fits our question better.
+
+### B. Najdi marker test set (explains the score)
+- 100–200 sentences, each with tagged positions where Najdi and MSA pronunciation differ, for example:
+
+  | Feature | Example | Najdi | MSA |
+  |---|---|---|---|
+  | ق → g | قال | gāl | qāl |
+  | ك → ts (2nd person feminine) | عليك | ʕalēts | ʕalayki |
+  | interdentals kept | ثلاثة | θalāθa | θalāθa (control: Hijazi has t) |
+  | syllable pattern ("gahawa") | قهوة | gahwa / ghawa | qahwa |
+  | Najdi lexicon | وش، أبي، الحين | — | ماذا، أريد، الآن |
+
+- A phoneme recognizer transcribes each generated clip; we score the share of markers realised the
+  Najdi way, per feature (e.g. "ق→g: 12% pretrained, 85% fine-tuned").
+- **Text only.** The TTS systems generate the audio, so no new recordings are needed; a few native
+  clips calibrate the recognizer.
+- Head start: the 1.2 Dr. Mohammed script already has 911 sentences with phoneme transcriptions; 93%
+  of its ق words are written as /g/, and 20 sentences contain /ts/. They need a native check and
+  must not be reused as test text if a model was trained on them (2.3).
+
+### Validation (what makes it citable)
+- Correlate A and B with the 3.6 listening-test Najdi-ness ratings per system (and per clip if
+  possible). Report the correlation in the paper; if it is weak, the automatic scores stay secondary.
+
+## What each task would do
+
+| Task | Work |
+|---|---|
+| 0.3 (Waleed) | Decide whether A and/or B enter the evaluation plan, and their weight relative to 3.6 |
+| 0.4 (Mohammed Alasiri) | Add the marker sentences to the test set as a separate text-only split |
+| 1.1 (Naif) | Confirm SADA dialect labels and speaker IDs; keep dialect classifier training data out of 0.4 |
+| 3.1 (Naif) | Implement A and B as metrics in `eval/metrics.py`; anchors and validation script |
+
+Scope: the proposal adds automatic metrics for the existing Najdi-only goal, so it stays inside
+"automatic metrics + listening test". It does not add dialects as output.

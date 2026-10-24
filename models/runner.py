@@ -4,7 +4,8 @@ Each candidate model has its own virtual environment (their dependencies conflic
 calls `<that venv's python> models/<name>/infer.py --jobs jobs.jsonl --log log.jsonl` and the adapter
 only has to provide load(device, **options) and synthesize(model, job) -> (float waveform, sample rate).
 
-A job line is {"id", "text", "ref_audio", "ref_text", "out"} (absolute paths). Finished clips are
+A job line is {"id", "text", "ref_audio", "ref_text", "ref_extra", "out"} (absolute paths; ref_extra is a
+list of more clips of the same voice, used only by adapters that opt in). Finished clips are
 skipped, so a stopped run resumes. Every attempt is logged as {"id", "ok", "seconds", "audio_s", "error"}.
 """
 
