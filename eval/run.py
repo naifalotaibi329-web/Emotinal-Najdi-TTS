@@ -53,11 +53,12 @@ def item_paths(cfg, test, refs):
     for t in test:
         r = refs[t["id"]]
         out[t["id"]] = {
-            "audio": root / t["audio_path"],
+            "audio": root / t["audio_path"] if t.get("audio_path") else None,  # text-only sets have none
             "text": t.get("text_norm") or t["text"],
             "ref_audio": ref_root / r["ref_audio"],
             "ref_text": r["ref_text"],
             "ref_extra": [ref_root / x for x in r.get("ref_extra", [])],
+            "phonemes": t.get("phonemes"),
         }
     return out
 
@@ -105,7 +106,7 @@ def score(cfg, items, run_dir, systems, device, rescore, only=None):
             for r in old:
                 p = items.get(r["id"])
                 if p is not None:
-                    fresh = sub.score(wav_for(cfg, name, r["id"], p, run_dir), p["text"], p["ref_audio"])
+                    fresh = sub.score(wav_for(cfg, name, r["id"], p, run_dir), p["text"], p["ref_audio"], p["phonemes"])
                     r |= {k: v for k, v in fresh.items() if k != "duration_s"}
                 new.append(r)
             write_jsonl(path, new)
@@ -116,10 +117,11 @@ def score(cfg, items, run_dir, systems, device, rescore, only=None):
         if rescore and path.exists():
             path.unlink()
         done = {r["id"] for r in read_jsonl(path)}
-        todo = [(i, p) for i, p in items.items() if i not in done and wav_for(cfg, name, i, p, run_dir).exists()]
+        todo = [(i, p) for i, p in items.items()
+                if i not in done and (w := wav_for(cfg, name, i, p, run_dir)) is not None and w.exists()]
         print(f"[{name}] scoring {len(todo)} clips ({len(done)} already scored)", flush=True)
         for k, (i, p) in enumerate(todo, 1):
-            row = {"id": i, **m.score(wav_for(cfg, name, i, p, run_dir), p["text"], p["ref_audio"])}
+            row = {"id": i, **m.score(wav_for(cfg, name, i, p, run_dir), p["text"], p["ref_audio"], p["phonemes"])}
             append_jsonl(path, row)
             if k % 10 == 0 or k == len(todo):
                 print(f"[{name}] {k}/{len(todo)}", flush=True)
@@ -140,6 +142,11 @@ METRICS = [  # summary key, per-item numerator field, denominator field (None = 
 ]
 
 
+MARKER_MAIN = ("QAF", "KAF", "DIPH", "GAHAWA")  # features where Najdi differs from MSA (eval/markers.py)
+MARKER_COLS = ("QAF", "KAF", "DIPH", "GAHAWA", "THETA", "DHAL", "JIM")
+MARKER_MAX_CER = 0.3  # clips above this per-item CER are left out of the marker shares
+
+
 def item_arrays(rows):
     """Per metric: numerator and denominator per item, so every statistic is sum(num) / sum(den) over items
     (a mean, or a corpus-level CER/WER)."""
@@ -151,6 +158,15 @@ def item_arrays(rows):
             n = np.array([r[num] for r in rows], dtype=float)
             out[key] = (np.minimum(n, 1.0) if key == "cer_item_capped" else n,
                         np.array([r[den] for r in rows], dtype=float) if den else np.ones(len(rows)))
+    if rows and all("marker_slots" in r for r in rows):  # share of slots realised the Najdi way
+        groups = {f: (f,) for r in rows for f in (s["feature"] for s in r["marker_slots"])} | {"najdi_markers": MARKER_MAIN}
+        # on unintelligible audio the forced choice is noise, so only clips the STT can follow count
+        valid = [r.get("cer") is None or r["cer"] <= MARKER_MAX_CER for r in rows]
+        for key, feats in groups.items():
+            slots = [[s for s in r["marker_slots"] if s["feature"] in feats] if ok else [] for r, ok in zip(rows, valid)]
+            out[key if key == "najdi_markers" else f"marker_{key}"] = (
+                np.array([sum(s["najdi"] for s in ss) for ss in slots], dtype=float),
+                np.array([len(ss) for ss in slots], dtype=float))
     return out
 
 
@@ -175,6 +191,8 @@ def paired(items, run_dir, a, b):
     xa, xb = item_arrays([ra[i] for i in ids]), item_arrays([rb[i] for i in ids])
     out = {"systems": [a, b], "items": len(ids)}
     for key in xa.keys() & xb.keys():
+        if not (xa[key][1].sum() and xb[key][1].sum()):  # e.g. no marker clip passed the CER gate
+            continue
         fa, fb = ratio(*xa[key]), ratio(*xb[key])
         all_ = np.arange(len(ids))[None]
         out[key] = float(fa(all_)[0] - fb(all_)[0])
@@ -197,7 +215,14 @@ def summarize(cfg, items, run_dir, name):
     s["p_dialect"], s["p_dialect_sd"] = mean_sd(r.get("p_dialect") for r in rows)
     ordered = [scores[i] for i in items if i in scores]
     for key, (num, den) in item_arrays(ordered).items():
+        if not den.sum():
+            continue
         s[key + "_ci"] = bootstrap_ci(ratio(num, den), len(ordered))
+        if key.startswith(("marker_", "najdi_markers")):
+            s[key] = float(num.sum() / den.sum()) if den.sum() else None
+            s[key + "_slots"] = int(den.sum())
+            if key == "najdi_markers":
+                s["marker_items"] = int((den > 0).sum())
     s["duration_s"] = sum(r["duration_s"] for r in rows)
     if log:  # real-time factor: synthesis seconds per second of audio, model loading excluded
         s["rtf"] = sum(r["seconds"] for r in log) / max(sum(r["audio_s"] for r in log), 1e-9)
@@ -233,7 +258,7 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
         return f"{p[key]:+.{nd}f} ({lo:+.{nd}f}–{hi:+.{nd}f}){mark}"
 
     cols = [("utmos", "UTMOS ↑", 2), ("cer", "CER ↓", 3), ("wer", "WER ↓", 3), ("cer_item_capped", "CER/item ≤1 ↓", 3),
-            ("speaker_sim", "Speaker sim ↑", 3), ("p_dialect", "P(dialect) ↑", 3)]
+            ("speaker_sim", "Speaker sim ↑", 3), ("p_dialect", "P(dialect) ↑", 3), ("najdi_markers", "Najdi markers ↑", 3)]
     lines = [f"# Evaluation: {cfg['name']}", ""]
     if not cfg.get("reportable"):
         lines += ["> **Not reportable.** This test set is not the 0.4 held-out set; use these numbers only to "
@@ -245,6 +270,16 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
     for s in summary:
         lines.append(f"| {s['system']} | {s['scored']}/{s['items']} | "
                      + " | ".join(cell(s, k, nd) for k, _, nd in cols) + f" | {fmt(s.get('rtf'), 2)} |")
+    if any("najdi_markers" in s for s in summary):
+        lines += ["", "## Najdi markers: share of tagged slots realised the Najdi way", "",
+                  "Main features (Najdi differs from MSA): ق→g, ك→ts/tʃ, ay/aw→eː/oː, gahawa vowel. "
+                  "Controls (Najdi keeps the MSA sound; Hijazi or Khaliji would not): θ, ð, dʒ. "
+                  f"Only clips with CER/item ≤ {MARKER_MAX_CER} count; n = slots counted.", "",
+                  "| System | Clips counted | " + " | ".join(MARKER_COLS) + " |", "|---|---|" + "---|" * len(MARKER_COLS)]
+        for s in summary:
+            lines.append(f"| {s['system']} | {s.get('marker_items', 0)}/{s['scored']} | " + " | ".join(
+                cell(s, f"marker_{f}", 2) + (f" n={s[f'marker_{f}_slots']}" if s.get(f"marker_{f}_slots") else "")
+                for f in MARKER_COLS) + " |")
     if pairs:
         lines += ["", "## Paired differences (row system minus column system, same items)", "",
                   "Difference (95% paired bootstrap CI); * = CI excludes 0. Read the arrows above for which "
@@ -261,6 +296,8 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
               "Speaker sim compares each output with its reference clip. "
               "P(dialect) is the probability of spoken dialect rather than MSA; it does not tell Najdi from other dialects, "
               "and unintelligible speech also scores as dialect, so read it together with CER. "
+              "Najdi markers is the share of tagged slots (main features) where the phoneme recognizer prefers the "
+              "Najdi pronunciation over the MSA one (eval/markers.py). "
               "CIs cover test-item sampling only, not seeds or listeners.", ""]
     (run_dir / "results.md").write_text("\n".join(lines))
     print("\n".join(lines))

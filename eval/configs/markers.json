@@ -1,0 +1,41 @@
+{
+  "name": "markers",
+  "reportable": false,
+  "test_manifest": "outputs/eval/markers/test.jsonl",
+  "references": "outputs/eval/markers/refs.jsonl",
+  "audio_root": "outputs/synthetic_drmohammed",
+  "systems": {
+    "f5tts": {
+      "adapter": "f5tts",
+      "python": "models/f5tts/.venv/bin/python",
+      "options": {
+        "model": "F5TTS_v1_Base",
+        "nfe_step": 32,
+        "seed": 0
+      }
+    },
+    "xtts": {
+      "adapter": "xtts",
+      "python": "models/xtts/.venv/bin/python",
+      "options": {
+        "language": "ar",
+        "seed": 0
+      }
+    }
+  },
+  "metrics": {
+    "utmos": null,
+    "asr": {
+      "model": "openai/whisper-large-v3-turbo",
+      "language": "arabic"
+    },
+    "speaker_sim": null,
+    "dialect": {
+      "model": "outputs/najdi-classifier/model.joblib"
+    },
+    "markers": {
+      "model": "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
+    },
+    "emotion": null
+  }
+}

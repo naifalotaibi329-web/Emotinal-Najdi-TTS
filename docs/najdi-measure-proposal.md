@@ -45,6 +45,11 @@ is small, and cannot be rerun for every checkpoint or for the 2.1 model choice.
 - Head start: the 1.2 Dr. Mohammed script already has 911 sentences with phoneme transcriptions; 93%
   of its ق words are written as /g/, and 20 sentences contain /ts/. They need a native check and
   must not be reused as test text if a model was trained on them (2.3).
+- **Update (2026-10-26, built in 3.1):** `eval/markers/build_markers.py` (80 sentences, 295 slots;
+  ق, ك, diphthongs, gahawa + θ/ð/dʒ controls) and `eval/markers.py`. The recognizer scores each slot as a
+  forced choice (Najdi vs MSA pronunciation) instead of free decoding. Pretrained XTTS: ق→g in 9% of
+  slots, ك→ts 0%, diphthongs 71%, controls 88–94%. Needs a native text check and native recordings
+  (`eval/calibrate_markers.py kit`) before 0.4 adds it as a text-only split.
 
 ### Validation (what makes it citable)
 - Correlate A and B with the 3.6 listening-test Najdi-ness ratings per system (and per clip if

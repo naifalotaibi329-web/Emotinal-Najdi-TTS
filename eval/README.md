@@ -25,6 +25,11 @@ eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json --stage synth
 eval/.venv/bin/python eval/calibrate_speaker_sim.py --config eval/configs/smoke.json --systems f5tts,xtts
 eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json --stage score --only dialect   # add one metric
 eval/.venv/bin/python eval/listen_check.py make  --config eval/configs/smoke.json    # blind listening page
+python3 eval/markers/build_markers.py                                                   # Najdi marker set
+COQUI_TOS_AGREED=1 eval/.venv/bin/python eval/run.py --config eval/configs/markers.json  # synth + score + report
+eval/.venv/bin/python eval/calibrate_markers.py                                         # scorer check on 1.2 audio
+eval/.venv/bin/python eval/calibrate_markers.py kit                                     # native recording sheet
+eval/.venv/bin/python eval/calibrate_markers.py native --dir ~/najdi_recordings
 eval/.venv/bin/python eval/listen_check.py score --config eval/configs/smoke.json --labels ~/Downloads/labels.csv
 ```
 
@@ -63,6 +68,7 @@ To score a fine-tuned checkpoint, add a system with the same adapter and `ckpt_f
 | Speaker sim | cosine of ECAPA-TDNN embeddings (SpeechBrain, VoxCeleb), output vs reference clip | measures voice timbre, not language; `eval/calibrate_speaker_sim.py` checks a backend separates voices (ECAPA: AUC 0.988, EER 4.8%) |
 | RTF | synthesis seconds / audio seconds, model loading excluded | for the 2.1 GPU budget |
 | P(dialect) | SADA-trained dialect-vs-MSA classifier (`najdi-classifier/`) on each output | proposal, pending 0.3; does **not** separate Najdi from Hijazi/Khaliji (that needs the marker test set or the 3.6 listening test), and unintelligible speech also scores as dialect, so read it with CER; needs `outputs/najdi-classifier/model.joblib` |
+| Najdi markers | share of tagged slots (ق→g, ك→ts/tʃ, ay/aw→eː/oː, gahawa vowel) where a phoneme recognizer (wav2vec2 XLSR-53 espeak) prefers the Najdi over the MSA pronunciation, as a forced choice per slot (`eval/markers.py`); per feature, plus θ/ð/dʒ controls | text-only marker set (`eval/markers/build_markers.py`, 80 sentences, 295 slots, needs a native check); clips with CER/item > 0.3 are left out; ك→ts not yet confirmed on native speech |
 | Emotion accuracy | not yet | needs the 3.5 classifier |
 
 The `groundtruth` system scores the real test recordings: its CER/WER is the STT error floor, and
