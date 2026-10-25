@@ -29,7 +29,8 @@ python3 eval/markers/build_markers.py                                           
 COQUI_TOS_AGREED=1 eval/.venv/bin/python eval/run.py --config eval/configs/markers.json  # synth + score + report
 eval/.venv/bin/python eval/calibrate_markers.py                                         # scorer check on 1.2 audio
 eval/.venv/bin/python eval/calibrate_markers.py kit                                     # native recording sheet
-eval/.venv/bin/python eval/calibrate_markers.py native --dir ~/najdi_recordings
+eval/.venv/bin/python eval/calibrate_markers.py native --dir outputs/eval/markers/native
+python3 eval/review_app/server.py      # native check app: review sentences, record the kit, label clips
 eval/.venv/bin/python eval/listen_check.py score --config eval/configs/smoke.json --labels ~/Downloads/labels.csv
 ```
 

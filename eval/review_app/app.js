@@ -1,0 +1,274 @@
+// Task 3.1 native check app: review marker sentences, record the kit, label the blind clips.
+// Every action is saved by server.py right away; reloading the page restores the state.
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const CONTROLS = new Set(["THETA", "DHAL", "JIM"]);
+let data, tab = "review";
+const current = { review: 0, record: 0, listen: 0 };
+
+async function api(path, body, raw) {
+  const res = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: raw ? { "Content-Type": "audio/wav" } : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+}
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+// ---------- 1. Review ----------
+function renderReview() {
+  $("#legend").replaceChildren(...Object.entries(data.features).map(([k, v]) =>
+    el("span", { class: CONTROLS.has(k) ? "ctl" : "" }, v)));
+  $("#sentences").replaceChildren(...data.sentences.map((s, i) => {
+    const r = data.review[s.id] || {};
+    const words = s.words.map(w => {
+      const span = el("span", { class: "w" + (w.features.length ? " m" : "") +
+        (w.features.length && w.features.every(f => CONTROLS.has(f)) ? " ctl" : "") }, w.w);
+      if (w.features.length) span.title = w.features.map(f => data.features[f]).join(", ");
+      return span;
+    });
+    const ar = el("div", { class: "ar" });
+    words.forEach((w, k) => { if (k) ar.append(" "); ar.append(w); });
+    const feats = [...new Set(s.words.flatMap(w => w.features))].map(f => data.features[f]).join(" · ");
+    const comment = el("textarea", { placeholder: "كيف تقولها أنت؟ (how would you say it?)", dir: "rtl" });
+    comment.value = r.comment || "";
+    comment.hidden = r.verdict !== "fix";
+    comment.addEventListener("input", () => {
+      clearTimeout(comment.timer);
+      comment.timer = setTimeout(() => saveReview(s.id, "fix", comment.value), 500);
+    });
+    const ok = el("button", { class: "btn" + (r.verdict === "ok" ? " on-ok" : ""), onclick: () => verdict(i, "ok") }, "✓ Natural");
+    const fix = el("button", { class: "btn" + (r.verdict === "fix" ? " on-fix" : ""), onclick: () => verdict(i, "fix") }, "✎ Needs a fix");
+    return el("li", { class: "card" + (r.verdict ? ` done-${r.verdict}` : ""), id: `s-${i}`, onclick: () => setCurrent("review", i, false) },
+      el("div", { class: "meta" }, el("span", {}, s.id), el("span", {}, `${i + 1} / ${data.sentences.length}`)),
+      ar, el("div", { class: "feat" }, feats), el("div", { class: "row" }, ok, fix), comment);
+  }));
+}
+
+async function saveReview(id, v, comment = "") {
+  const prev = data.review[id] || {};
+  data.review[id] = { verdict: v, comment: v === "fix" ? comment : "" };
+  if (prev.verdict === v && prev.comment === data.review[id].comment) return;
+  await api("/api/review", { id, verdict: v, comment: data.review[id].comment });
+  updateCounts();
+}
+
+async function verdict(i, v) {
+  const s = data.sentences[i];
+  const card = $(`#s-${i}`), ta = $("textarea", card);
+  await saveReview(s.id, v, v === "fix" ? ta.value : "");
+  card.className = `card done-${v}` + (current.review === i ? " current" : "");
+  const [ok, fix] = card.querySelectorAll(".row .btn");
+  ok.className = "btn" + (v === "ok" ? " on-ok" : "");
+  fix.className = "btn" + (v === "fix" ? " on-fix" : "");
+  ta.hidden = v !== "fix";
+  if (v === "fix") ta.focus();
+  else setCurrent("review", Math.min(i + 1, data.sentences.length - 1));
+  toast(v === "ok" ? "Saved: natural" : "Saved: needs a fix");
+}
+
+// ---------- 2. Record ----------
+let stream, recorder, recordingKey;
+
+async function getMic() {
+  if (stream) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  $("#mic-status").textContent = "Microphone: ready";
+  return stream;
+}
+
+// decoded audio -> 16 kHz mono 16-bit WAV (what the scorer reads)
+async function toWav16k(blob) {
+  const ctx = new AudioContext();
+  const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+  ctx.close();
+  const frames = Math.ceil(buf.duration * 16000);
+  const off = new OfflineAudioContext(1, frames, 16000);
+  const src = off.createBufferSource();
+  src.buffer = buf;
+  src.connect(off.destination);
+  src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const out = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const str = (o, s) => [...s].forEach((c, k) => out.setUint8(o + k, c.charCodeAt(0)));
+  str(0, "RIFF"); out.setUint32(4, 36 + pcm.length * 2, true); str(8, "WAVE");
+  str(12, "fmt "); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, 16000, true); out.setUint32(28, 32000, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true);
+  str(36, "data"); out.setUint32(40, pcm.length * 2, true);
+  pcm.forEach((v, k) => out.setInt16(44 + k * 2, Math.max(-1, Math.min(1, v)) * 0x7fff, true));
+  return { wav: new Blob([out], { type: "audio/wav" }), seconds: buf.duration };
+}
+
+async function toggleRecord(key, btn) {
+  if (recorder && recorder.state === "recording") {
+    const same = recordingKey === key;
+    recorder.stop();
+    if (same) return;
+  }
+  try {
+    await getMic();
+  } catch (e) {
+    $("#mic-status").textContent = "Microphone blocked: allow it in the browser's address bar, then try again.";
+    return;
+  }
+  const chunks = [];
+  recorder = new MediaRecorder(stream);
+  recordingKey = key;
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.onstop = async () => {
+    btn.classList.remove("recording");
+    btn.textContent = "● Re-record";
+    const { wav, seconds } = await toWav16k(new Blob(chunks, { type: recorder.mimeType }));
+    if (seconds < 0.8) { toast("Too short, try again"); return; }
+    await api(`/api/record/${key}`, wav, true);
+    if (!data.recorded.includes(key)) data.recorded.push(key);
+    const take = btn.closest(".take");
+    $("audio", take).src = `/native/${key}.wav?t=${Date.now()}`;
+    $("audio", take).hidden = false;
+    $(".status", take).textContent = `saved · ${seconds.toFixed(1)} s`;
+    $(".status", take).className = "status ok";
+    updateCounts();
+    toast(`Saved ${key}.wav`);
+  };
+  recorder.start();
+  btn.classList.add("recording");
+  btn.textContent = "■ Stop";
+}
+
+function renderRecord() {
+  const byId = Object.fromEntries(data.sentences.map(s => [s.id, s]));
+  $("#kit").replaceChildren(...data.kit.map((id, i) => {
+    const s = byId[id];
+    if (!s) return el("li", { class: "card" }, `${id}: not in the marker set (rebuild the kit)`);
+    const takes = ["najdi", "msa"].map(style => {
+      const key = `${id}_${style}`, has = data.recorded.includes(key);
+      const audio = el("audio", { controls: "", preload: "none" });
+      if (has) audio.src = `/native/${key}.wav`; else audio.hidden = true;
+      const btn = el("button", { class: "btn rec", onclick: e => toggleRecord(key, e.currentTarget) }, has ? "● Re-record" : "● Record");
+      return el("div", { class: "take" }, el("span", { class: "lbl" }, style === "najdi" ? "Najdi" : "MSA"),
+        el("div", { class: "ctrls" }, btn, audio, el("span", { class: "status" + (has ? " ok" : "") }, has ? "saved" : "")));
+    });
+    const ar = el("div", { class: "ar" });
+    s.words.forEach((w, k) => {
+      if (k) ar.append(" ");
+      ar.append(el("span", { class: "w" + (w.features.length ? " m" : "") +
+        (w.features.length && w.features.every(f => CONTROLS.has(f)) ? " ctl" : "") }, w.w));
+    });
+    return el("li", { class: "card", id: `k-${i}`, onclick: () => setCurrent("record", i, false) },
+      el("div", { class: "meta" }, el("span", {}, id), el("span", {}, `${i + 1} / ${data.kit.length}`)), ar, ...takes);
+  }));
+}
+
+// ---------- 3. Listen ----------
+function renderListen() {
+  $("#clips").replaceChildren(...data.clips.map((c, i) => {
+    const audio = el("audio", { controls: "", preload: "none", src: `/audio/${c}.wav` });
+    const btns = ["D", "M", "U"].map(v => el("button", {
+      class: "btn" + (data.labels[c] === v ? " on" : ""), title: { D: "dialect", M: "MSA", U: "unclear" }[v],
+      onclick: e => { e.stopPropagation(); label(i, v); },
+    }, v));
+    return el("li", { class: "card", id: `l-${i}`, onclick: () => setCurrent("listen", i, false) },
+      el("div", { class: "clip" }, el("span", { class: "name" }, c), audio, ...btns));
+  }));
+}
+
+async function label(i, v) {
+  const c = data.clips[i];
+  data.labels[c] = v;
+  await api("/api/label", { clip: c, label: v });
+  $(`#l-${i}`).querySelectorAll(".btn").forEach(b => b.className = "btn" + (b.textContent === v ? " on" : ""));
+  updateCounts();
+  if (i + 1 < data.clips.length) {
+    setCurrent("listen", i + 1);
+    $(`#l-${i + 1} audio`).play().catch(() => {});
+  }
+}
+
+// ---------- shared ----------
+const lists = () => ({ review: data.sentences, record: data.kit, listen: data.clips });
+const prefix = { review: "s", record: "k", listen: "l" };
+
+function setCurrent(t, i, scroll = true) {
+  document.querySelectorAll(`#tab-${t} .card.current`).forEach(c => c.classList.remove("current"));
+  current[t] = i;
+  const card = $(`#${prefix[t]}-${i}`);
+  if (!card) return;
+  card.classList.add("current");
+  if (scroll) card.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function updateCounts() {
+  const n = {
+    review: [Object.keys(data.review).filter(id => data.sentences.some(s => s.id === id)).length, data.sentences.length],
+    record: [data.kit.flatMap(id => [`${id}_najdi`, `${id}_msa`]).filter(k => data.recorded.includes(k)).length, data.kit.length * 2],
+    listen: [data.clips.filter(c => data.labels[c]).length, data.clips.length],
+  };
+  for (const [t, [a, b]] of Object.entries(n)) {
+    $(`#c-${t}`).textContent = `${a}/${b}`;
+    $(`#p-${t}`).style.width = b ? `${(100 * a) / b}%` : "0";
+  }
+  $("#done").hidden = !Object.values(n).every(([a, b]) => b && a === b);
+}
+
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t));
+  document.querySelectorAll(".tab").forEach(s => (s.hidden = s.id !== `tab-${t}`));
+  setCurrent(t, current[t], false);
+  try { localStorage.setItem("najdi-check-tab", t); } catch (e) {}
+}
+
+document.addEventListener("keydown", e => {
+  if (e.target.matches("textarea, input") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const n = lists()[tab].length, i = current[tab], k = e.key.toLowerCase();
+  if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); setCurrent(tab, Math.min(i + 1, n - 1)); }
+  else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); setCurrent(tab, Math.max(i - 1, 0)); }
+  else if (tab === "review" && (k === "n" || k === "f")) { e.preventDefault(); verdict(i, k === "n" ? "ok" : "fix"); }
+  else if (tab === "listen" && ["d", "m", "u"].includes(k)) { e.preventDefault(); label(i, k.toUpperCase()); }
+  else if (tab === "listen" && e.key === " ") {
+    e.preventDefault();
+    const a = $(`#l-${i} audio`);
+    a.paused ? a.play() : a.pause();
+  }
+});
+
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+(async () => {
+  data = await api("/api/data");
+  renderReview();
+  renderRecord();
+  renderListen();
+  // start each tab at the first unfinished item
+  current.review = Math.max(0, data.sentences.findIndex(s => !data.review[s.id]));
+  current.record = Math.max(0, data.kit.findIndex(id => !data.recorded.includes(`${id}_najdi`) || !data.recorded.includes(`${id}_msa`)));
+  current.listen = Math.max(0, data.clips.findIndex(c => !data.labels[c]));
+  updateCounts();
+  let saved;
+  try { saved = localStorage.getItem("najdi-check-tab"); } catch (e) {}
+  showTab(["review", "record", "listen"].includes(saved) ? saved : "review");
+})().catch(err => {
+  document.querySelector("main").prepend(el("p", { class: "card" }, `Could not load data: ${err.message}. Is server.py running?`));
+});
