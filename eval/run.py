@@ -8,8 +8,9 @@ Stages (each resumable; finished clips and scores are skipped):
   synth   every system speaks every test item with that item's fixed reference clip. Each model runs
           in its own venv: `<system.python> models/<adapter>/infer.py` (see models/runner.py).
   score   UTMOS, CER/WER (via the STT model in the config) and speaker similarity per clip.
-  report  summary.json + results.md: one row per system, plus run metadata (code commit, config,
-          test-set and reference hashes, metric models) so every number can be traced.
+  report  summary.json + results.md: one row per system with 95% bootstrap CIs over test items, paired
+          differences between systems (same items resampled for both), plus run metadata (code commit,
+          config, test-set and reference hashes, metric models) so every number can be traced.
 The "groundtruth" adapter scores the real test recordings: the STT error floor and an upper reference.
 Outputs (git-ignored): outputs/eval/<config name>/<system>/{wavs/,jobs.jsonl,synth_log.jsonl,scores.jsonl}.
 """
@@ -21,6 +22,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import EVAL_OUT, ROOT, append_jsonl, git_commit, read_jsonl, resolve, sha256, write_jsonl  # noqa: E402
@@ -130,6 +133,55 @@ def mean_sd(values):
     return statistics.fmean(values), (statistics.stdev(values) if len(values) > 1 else 0.0)
 
 
+BOOT = 2000  # bootstrap resamples over test items
+METRICS = [  # summary key, per-item numerator field, denominator field (None = plain mean over items)
+    ("utmos", "utmos", None), ("cer", "char_errors", "chars"), ("wer", "word_errors", "words"),
+    ("cer_item_capped", "cer", None), ("speaker_sim", "speaker_sim", None), ("p_dialect", "p_dialect", None),
+]
+
+
+def item_arrays(rows):
+    """Per metric: numerator and denominator per item, so every statistic is sum(num) / sum(den) over items
+    (a mean, or a corpus-level CER/WER)."""
+    import numpy as np
+
+    out = {}
+    for key, num, den in METRICS:
+        if rows and all(r.get(num) is not None for r in rows):
+            n = np.array([r[num] for r in rows], dtype=float)
+            out[key] = (np.minimum(n, 1.0) if key == "cer_item_capped" else n,
+                        np.array([r[den] for r in rows], dtype=float) if den else np.ones(len(rows)))
+    return out
+
+
+def bootstrap_ci(stat, n, seed=0):
+    """95% percentile interval of stat(idx) over BOOT resamples of n items."""
+    import numpy as np
+
+    idx = np.random.default_rng(seed).integers(0, n, (BOOT, n))
+    values = stat(idx)
+    return float(np.percentile(values, 2.5)), float(np.percentile(values, 97.5))
+
+
+def ratio(num, den):
+    return lambda idx: num[idx].sum(1) / np.maximum(den[idx].sum(1), 1e-9)
+
+
+def paired(items, run_dir, a, b):
+    """a - b on the items scored for both, with a paired bootstrap CI (same resampled items for both)."""
+    ra = {r["id"]: r for r in read_jsonl(run_dir / a / "scores.jsonl") if r["id"] in items}
+    rb = {r["id"]: r for r in read_jsonl(run_dir / b / "scores.jsonl") if r["id"] in items}
+    ids = [i for i in items if i in ra and i in rb]
+    xa, xb = item_arrays([ra[i] for i in ids]), item_arrays([rb[i] for i in ids])
+    out = {"systems": [a, b], "items": len(ids)}
+    for key in xa.keys() & xb.keys():
+        fa, fb = ratio(*xa[key]), ratio(*xb[key])
+        all_ = np.arange(len(ids))[None]
+        out[key] = float(fa(all_)[0] - fb(all_)[0])
+        out[key + "_ci"] = bootstrap_ci(lambda idx: fa(idx) - fb(idx), len(ids))
+    return out
+
+
 def summarize(cfg, items, run_dir, name):
     scores = {r["id"]: r for r in read_jsonl(run_dir / name / "scores.jsonl") if r["id"] in items}
     log = [r for r in read_jsonl(run_dir / name / "synth_log.jsonl") if r["ok"] and r["id"] in items]
@@ -143,6 +195,9 @@ def summarize(cfg, items, run_dir, name):
         s["cer_item_capped"] = statistics.fmean(min(r["cer"], 1.0) for r in rows)
     s["speaker_sim"], s["speaker_sim_sd"] = mean_sd(r.get("speaker_sim") for r in rows)
     s["p_dialect"], s["p_dialect_sd"] = mean_sd(r.get("p_dialect") for r in rows)
+    ordered = [scores[i] for i in items if i in scores]
+    for key, (num, den) in item_arrays(ordered).items():
+        s[key + "_ci"] = bootstrap_ci(ratio(num, den), len(ordered))
     s["duration_s"] = sum(r["duration_s"] for r in rows)
     if log:  # real-time factor: synthesis seconds per second of audio, model loading excluded
         s["rtf"] = sum(r["seconds"] for r in log) / max(sum(r["audio_s"] for r in log), 1e-9)
@@ -155,31 +210,58 @@ def fmt(v, nd=3):
 
 def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
     summary = [summarize(cfg, items, run_dir, n) for n in systems]
+    pairs = [paired(items, run_dir, a, b) for k, a in enumerate(systems) for b in systems[k + 1:]]
     meta = {
         "config": str(Path(cfg_path)), "config_sha256": sha256(cfg_path), "code_commit": git_commit(),
         "test_manifest": cfg["test_manifest"], "test_sha256": sha256(resolve(cfg["test_manifest"])),
         "references_sha256": sha256(resolve(cfg["references"])), "reportable": bool(cfg.get("reportable")),
-        "metrics": metrics_info or cfg["metrics"], "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "metrics": metrics_info or cfg["metrics"], "bootstrap_resamples": BOOT,
+        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
-    (run_dir / "summary.json").write_text(json.dumps({"meta": meta, "systems": summary}, ensure_ascii=False, indent=2))
+    (run_dir / "summary.json").write_text(json.dumps({"meta": meta, "systems": summary, "paired": pairs},
+                                                     ensure_ascii=False, indent=2))
 
+    def cell(s, key, nd=3):
+        ci = s.get(key + "_ci")
+        return fmt(s.get(key), nd) + (f" ({fmt(ci[0], nd)}–{fmt(ci[1], nd)})" if ci else "")
+
+    def diff(p, key, nd=3):
+        if key not in p:
+            return "-"
+        lo, hi = p[key + "_ci"]
+        mark = " *" if lo > 0 or hi < 0 else ""  # CI excludes 0
+        return f"{p[key]:+.{nd}f} ({lo:+.{nd}f}–{hi:+.{nd}f}){mark}"
+
+    cols = [("utmos", "UTMOS ↑", 2), ("cer", "CER ↓", 3), ("wer", "WER ↓", 3), ("cer_item_capped", "CER/item ≤1 ↓", 3),
+            ("speaker_sim", "Speaker sim ↑", 3), ("p_dialect", "P(dialect) ↑", 3)]
     lines = [f"# Evaluation: {cfg['name']}", ""]
     if not cfg.get("reportable"):
         lines += ["> **Not reportable.** This test set is not the 0.4 held-out set; use these numbers only to "
                   "check the pipeline.", ""]
     lines += [f"{len(test)} test items · commit `{meta['code_commit']}` · test set sha256 `{meta['test_sha256'][:12]}`",
-              "", "| System | Scored | UTMOS ↑ | CER ↓ | WER ↓ | CER/item ≤1 ↓ | Speaker sim ↑ | P(dialect) ↑ | RTF ↓ |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "", "Mean (95% bootstrap CI over test items, " + f"{BOOT} resamples).", "",
+              "| System | Scored | " + " | ".join(c[1] for c in cols) + " | RTF ↓ |",
+              "|---|---|" + "---|" * len(cols) + "---|"]
     for s in summary:
-        lines.append(f"| {s['system']} | {s['scored']}/{s['items']} | {fmt(s['utmos'], 2)} ± {fmt(s['utmos_sd'], 2)} | "
-                     f"{fmt(s.get('cer'))} | {fmt(s.get('wer'))} | {fmt(s.get('cer_item_capped'))} | {fmt(s['speaker_sim'])} | "
-                     f"{fmt(s['p_dialect'])} | {fmt(s.get('rtf'), 2)} |")
+        lines.append(f"| {s['system']} | {s['scored']}/{s['items']} | "
+                     + " | ".join(cell(s, k, nd) for k, _, nd in cols) + f" | {fmt(s.get('rtf'), 2)} |")
+    if pairs:
+        lines += ["", "## Paired differences (row system minus column system, same items)", "",
+                  "Difference (95% paired bootstrap CI); * = CI excludes 0. Read the arrows above for which "
+                  "direction is better.", "",
+                  "| A − B | Items | " + " | ".join(c[1].rstrip(" ↑↓") for c in cols) + " |",
+                  "|---|---|" + "---|" * len(cols)]
+        for p in pairs:
+            lines.append(f"| {p['systems'][0]} − {p['systems'][1]} | {p['items']} | "
+                         + " | ".join(diff(p, k, nd) for k, _, nd in cols) + " |")
     lines += ["", "UTMOS is English-trained (secondary only). CER/WER are corpus-level after the light evaluation "
               "normalizer in eval/metrics.py; they include the STT model's own errors (see the groundtruth row). "
               "CER/item ≤1 is the mean per-item CER with each item capped at 1, so one hallucinated transcript "
               "cannot dominate. "
               "Speaker sim compares each output with its reference clip. "
-              "P(dialect) is the probability of spoken dialect rather than MSA; it does not tell Najdi from other dialects.", ""]
+              "P(dialect) is the probability of spoken dialect rather than MSA; it does not tell Najdi from other dialects, "
+              "and unintelligible speech also scores as dialect, so read it together with CER. "
+              "CIs cover test-item sampling only, not seeds or listeners.", ""]
     (run_dir / "results.md").write_text("\n".join(lines))
     print("\n".join(lines))
     incomplete = [s["system"] for s in summary if s["scored"] < s["items"]]

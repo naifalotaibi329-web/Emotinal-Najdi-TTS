@@ -24,10 +24,19 @@ eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json    # synth + 
 eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json --stage synth --systems f5tts
 eval/.venv/bin/python eval/calibrate_speaker_sim.py --config eval/configs/smoke.json --systems f5tts,xtts
 eval/.venv/bin/python eval/run.py --config eval/configs/smoke.json --stage score --only dialect   # add one metric
+eval/.venv/bin/python eval/listen_check.py make  --config eval/configs/smoke.json    # blind listening page
+eval/.venv/bin/python eval/listen_check.py score --config eval/configs/smoke.json --labels ~/Downloads/labels.csv
 ```
 
 Results: `outputs/eval/<config name>/results.md` and `summary.json` (git-ignored; copy the table
-into the worklog). A system whose venv does not exist is skipped with a message.
+into the worklog). Every metric has a 95% bootstrap CI over test items (2,000 resamples), and the
+report adds paired differences for every pair of systems (same resampled items for both; `*` = CI
+excludes 0). Claim "A beats B" only where the paired CI excludes 0. The CIs cover test-item sampling,
+not training seeds or listeners.
+
+`listen_check.py` checks P(dialect) against a native listener: it copies every scored clip under a blind
+shuffled name, makes a local page to label each clip D (dialect) / M (MSA) / U (unclear), and reports the
+AUC of P(dialect) against those labels. A small early check, not the 3.6 listening test. A system whose venv does not exist is skipped with a message.
 
 ## Config (`eval/configs/*.json`)
 
@@ -53,7 +62,7 @@ To score a fine-tuned checkpoint, add a system with the same adapter and `ckpt_f
 | CER/item ≤1 | mean per-item CER, each item capped at 1 | an STT hallucination loop can push one item far above 1 |
 | Speaker sim | cosine of ECAPA-TDNN embeddings (SpeechBrain, VoxCeleb), output vs reference clip | measures voice timbre, not language; `eval/calibrate_speaker_sim.py` checks a backend separates voices (ECAPA: AUC 0.988, EER 4.8%) |
 | RTF | synthesis seconds / audio seconds, model loading excluded | for the 2.1 GPU budget |
-| P(dialect) | SADA-trained dialect-vs-MSA classifier (`najdi-classifier/`) on each output | proposal, pending 0.3; does **not** separate Najdi from Hijazi/Khaliji (that needs the marker test set or the 3.6 listening test); needs `outputs/najdi-classifier/model.joblib` |
+| P(dialect) | SADA-trained dialect-vs-MSA classifier (`najdi-classifier/`) on each output | proposal, pending 0.3; does **not** separate Najdi from Hijazi/Khaliji (that needs the marker test set or the 3.6 listening test), and unintelligible speech also scores as dialect, so read it with CER; needs `outputs/najdi-classifier/model.joblib` |
 | Emotion accuracy | not yet | needs the 3.5 classifier |
 
 The `groundtruth` system scores the real test recordings: its CER/WER is the STT error floor, and
