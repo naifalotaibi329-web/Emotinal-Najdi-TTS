@@ -56,3 +56,46 @@ criterion is CER; `--selection-criterion wer` selects by WER instead. Inference 
 Outputs under `outputs/` are git-ignored. The manifest, audio, and model weights should remain in the
 approved private dataset storage; link the data location in `docs/worklog/3.2.md` after the team
 chooses it.
+
+## SADA pilot proxy
+
+The team may use a small SADA sample to smoke-test the comparison pipeline. This is broadcast/TV
+speech and must be reported as a pilot proxy; it does not complete the podcast-specific model
+selection. The selected Hugging Face mirror, [`aalshalfi/sada2022-arabic-tts`](https://huggingface.co/datasets/aalshalfi/sada2022-arabic-tts),
+identifies the Kaggle `sdaiancai/sada2022` release as its source and declares CC BY-NC-SA 4.0, matching
+the project’s recorded license. Use only for the project’s non-commercial research. Do not use the
+held-out 0.4 clips for model selection.
+
+The prepared pilot has 40 single-speaker, clean Najdi clips (3–15 seconds) from the training split,
+spread over 12 source recordings. Its metadata, source WAVs, and extracted clips are in the ignored
+`outputs/sada-pilot/` directory. To recreate the sample from a local copy of the same dataset:
+
+```bash
+python eval/prepare_sada_pilot.py sample \
+  --metadata outputs/sada-pilot/train.csv \
+  --audio-root outputs/sada-pilot/sada \
+  --output-dir outputs/sada-pilot/sample
+```
+
+Listen to each clip and correct `reference_text` in `outputs/sada-pilot/sample/review.csv` where needed. Set
+each `review_status` to `verified`, then create the evaluator manifest:
+
+```bash
+python eval/prepare_sada_pilot.py finalize \
+  --review-csv outputs/sada-pilot/sample/review.csv \
+  --output-dir outputs/sada-pilot/sample
+```
+
+Run the candidates with `--manifest outputs/sada-pilot/sample/manifest.jsonl --audio-root outputs/sada-pilot/sample`.
+The helper writes only sampled clips and the review sheet under the git-ignored `outputs/` directory.
+
+```bash
+python eval/stt.py \
+  --manifest outputs/sada-pilot/sample/manifest.jsonl \
+  --audio-root outputs/sada-pilot/sample \
+  --candidate faster-whisper:large-v3 \
+  --candidate qwen-asr:Qwen/Qwen3-ASR-0.6B \
+  --device cuda:0 \
+  --compute-type float16 \
+  --output-dir outputs/sada-pilot/results
+```
