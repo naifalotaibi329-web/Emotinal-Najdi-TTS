@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Najdi Native Check</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Najdi native check</h1>
+    <p>Task 3.1 · everything saves automatically to <code>outputs/</code></p>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-tab="review" aria-selected="true">Review <span class="count" id="c-review"></span></button>
+    <button role="tab" data-tab="record">Record <span class="count" id="c-record"></span></button>
+    <button role="tab" data-tab="listen">Listen <span class="count" id="c-listen"></span></button>
+    <button role="tab" data-tab="heldout">Test set <span class="count" id="c-heldout"></span></button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-review" class="tab">
+    <div class="intro">
+      <h2>1 · Are these sentences natural Najdi?</h2>
+      <p>Highlighted words carry a marker. Mark each sentence <b>Natural</b>, or <b>Needs a fix</b> and write
+        how you would say it. Shortcuts on the current card: <kbd>N</kbd> natural, <kbd>F</kbd> fix,
+        <kbd>↓</kbd>/<kbd>↑</kbd> next/previous.</p>
+      <div class="legend" id="legend"></div>
+      <div class="bar"><div id="p-review"></div></div>
+    </div>
+    <ol id="sentences" class="cards"></ol>
+  </section>
+
+  <section id="tab-record" class="tab" hidden>
+    <div class="intro">
+      <h2>2 · Read each sentence twice</h2>
+      <p><b>Najdi</b>: the way you say it at home (ق as g, ك to a woman as ts, بيت as bēt).
+        <b>MSA</b>: the way a news reader would read it (ق as q, ك as k, بيت as bayt).
+        Quiet room, normal speed. Press once to start, again to stop; you can re-record.</p>
+      <div class="mic" id="mic-status">Microphone: not started</div>
+      <div class="bar"><div id="p-record"></div></div>
+    </div>
+    <ol id="kit" class="cards"></ol>
+  </section>
+
+  <section id="tab-listen" class="tab" hidden>
+    <div class="intro">
+      <h2>3 · Does each clip sound like dialect or MSA?</h2>
+      <p>Judge the <b>pronunciation and delivery</b>, not the words (every clip has Najdi words).
+        <b>D</b> dialect · <b>M</b> MSA · <b>U</b> unclear or unintelligible. The clips are shuffled and
+        anonymous. Shortcuts: <kbd>Space</kbd> play, <kbd>D</kbd> <kbd>M</kbd> <kbd>U</kbd> label and go to
+        the next clip, <kbd>↓</kbd>/<kbd>↑</kbd> move.</p>
+      <div class="bar"><div id="p-listen"></div></div>
+    </div>
+    <ol id="clips" class="cards compact"></ol>
+  </section>
+
+  <section id="tab-heldout" class="tab" hidden>
+    <div class="intro">
+      <h2>4 · Should each clip be in the Najdi test set?</h2>
+      <p>These are real SADA clips for the held-out test set (task 0.4). <b>Keep</b> a clip if it is everyday
+        Najdi speech and the transcript matches what is said. <b>Drop</b> it (with a reason) if it is MSA, a
+        presenter, poetry, music or noise, or the transcript is wrong. Flagged clips (low P(dialect) or high
+        CER) come first, but please check every clip. Shortcuts: <kbd>Space</kbd> play, <kbd>K</kbd> keep,
+        <kbd>1</kbd>–<kbd>5</kbd> drop with that reason, <kbd>↓</kbd>/<kbd>↑</kbd> move.</p>
+      <div class="bar"><div id="p-heldout"></div></div>
+    </div>
+    <ol id="heldout" class="cards"></ol>
+  </section>
+
+  <section id="done" class="done" hidden>
+    <h2>All three steps are done</h2>
+    <p>Tell Claude, or run:</p>
+    <pre>eval/.venv/bin/python eval/calibrate_markers.py native --dir outputs/eval/markers/native
+eval/.venv/bin/python eval/listen_check.py score --config eval/configs/smoke.json --labels outputs/eval/smoke/listen_check/labels.csv</pre>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

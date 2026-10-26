@@ -1,0 +1,7 @@
+-r ../eval/requirements.txt
+scikit-learn
+pandas
+joblib
+jupyter
+nbformat
+ipykernel

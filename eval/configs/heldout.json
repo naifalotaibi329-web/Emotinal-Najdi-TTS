@@ -1,0 +1,68 @@
+{
+  "name": "heldout",
+  "reportable": false,
+  "_note": "0.4 draft set (not frozen): set reportable to true only after 0.4 records the frozen test.jsonl sha256",
+  "test_manifest": "outputs/heldout/test.jsonl",
+  "references": "outputs/heldout/refs.jsonl",
+  "audio_root": "outputs/heldout",
+  "systems": {
+    "groundtruth": {
+      "adapter": "groundtruth"
+    },
+    "f5tts": {
+      "adapter": "f5tts",
+      "python": "models/f5tts/.venv/bin/python",
+      "options": {
+        "model": "F5TTS_v1_Base",
+        "nfe_step": 32,
+        "seed": 0
+      }
+    },
+    "xtts": {
+      "adapter": "xtts",
+      "python": "models/xtts/.venv/bin/python",
+      "options": {
+        "language": "ar",
+        "seed": 0
+      }
+    },
+    "habibi_sau": {
+      "adapter": "habibi",
+      "python": "models/habibi/.venv/bin/python",
+      "options": {
+        "model": "Specialized",
+        "dialect": "SAU",
+        "nfe_step": 32,
+        "seed": 0
+      }
+    },
+    "cosyvoice": {
+      "adapter": "cosyvoice",
+      "python": "models/cosyvoice/.venv/bin/python",
+      "options": {
+        "repo": "~/CosyVoice",
+        "seed": 0
+      }
+    }
+  },
+  "metrics": {
+    "utmos": {
+      "repo": "tarepan/SpeechMOS:v1.2.0",
+      "model": "utmos22_strong"
+    },
+    "asr": {
+      "backend": "cohere",
+      "model": "CohereLabs/cohere-transcribe-arabic-07-2026",
+      "language": "ar"
+    },
+    "speaker_sim": {
+      "backend": "ecapa",
+      "model": "speechbrain/spkrec-ecapa-voxceleb"
+    },
+    "dialect": {
+      "model": "outputs/najdi-classifier/model.joblib"
+    },
+    "emotion": null,
+    "markers": null
+  }
+}
