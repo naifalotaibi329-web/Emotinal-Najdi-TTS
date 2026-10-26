@@ -21,6 +21,16 @@
         "language": "ar",
         "seed": 0
       }
+    },
+    "habibi_sau": {
+      "adapter": "habibi",
+      "python": "models/habibi/.venv/bin/python",
+      "options": {
+        "model": "Specialized",
+        "dialect": "SAU",
+        "nfe_step": 32,
+        "seed": 0
+      }
     }
   },
   "metrics": {

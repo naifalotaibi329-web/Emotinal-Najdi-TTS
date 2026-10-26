@@ -1,0 +1,4 @@
+habibi-tts
+datasets>=3  # habibi-tts resolves an old datasets (2.14) that breaks with current pyarrow
+torch<2.9
+torchaudio<2.9
