@@ -16,7 +16,11 @@ Read it at the start of every run; it is short.
 
 Check: `git config core.hooksPath`. If it does not print `.agents/skills/najdi-commit/hooks`, run
 `bash .agents/skills/najdi-commit/scripts/install-hooks.sh`. This enables the hooks that check the
-commit message format, block large/secret files, and auto-push after each commit made outside the agent.
+commit message format, block large/secret files, run the lint/spacing checks, and auto-push after each
+commit made outside the agent. The script also installs `pre-commit` (via uv or pip) if it is missing.
+
+Check `pre-commit --version` works (or `uvx pre-commit --version`). If neither does, rerun the
+install script. The pre-commit hook refuses commits when the checks cannot run.
 
 Also check `git config user.name` and `git config user.email` are set to the member's real name and
 the email on their GitHub account. If not, ask the member for them; never invent them.
@@ -78,9 +82,31 @@ If the change adds or changes how a module is used, also update that module's `R
 If the member does not know a result or a reason, ask once; if they still don't know, write that it is
 unknown. Accuracy over completeness.
 
-## 5. Commit
+## 5. Lint and format (same style for every member and agent)
 
-Stage only the intended files (`git add <paths>`, never `git add -A` blindly). Commit message format,
+Stage only the intended files (`git add <paths>`, never `git add -A` blindly), then run the checks
+yourself before committing, so the commit does not stop halfway:
+
+```bash
+pre-commit run --files $(git diff --cached --name-only --diff-filter=ACM)
+```
+
+The rules live in `.pre-commit-config.yaml` (ruff lint + format, whitespace, JSON/YAML/TOML) and
+`ruff.toml` (120 columns, Python 3.9 target because the macOS system `python3` runs some scripts).
+- If a check **modified files**, look at the diff, `git add` them again and rerun until everything passes.
+- If **ruff reports a finding**, fix the code. Do not silence it with a blanket ignore: use a
+  `# noqa: <code>` with a short reason only when the code is right as written, and say so in the worklog.
+- Keep hand-laid tables readable with `# fmt: off` / `# fmt: on` (the comment exactly, on its own line).
+- Do not add Python 3.10+ only features (e.g. `zip(..., strict=...)`, `match`) to scripts run with the
+  system `python3`; they are fine in code that only runs in a project venv.
+- Never bypass with `--no-verify` to skip lint; if the member insists, record it in the worklog.
+
+When you write or edit code in this repo, follow the same style from the start (ruff format layout,
+sorted imports, no unused names), so the checks have little to change.
+
+## 6. Commit
+
+Commit (the hooks rerun the checks on the staged files). Commit message format,
 enforced by the `commit-msg` hook:
 
 ```
@@ -96,7 +122,7 @@ Docs: docs/worklog/<task-id>.md
 
 One logical change per commit. If the diff mixes two tasks, split it into two commits.
 
-## 6. Push (every commit, no exceptions)
+## 7. Push (every commit, no exceptions)
 
 1. `git push -u origin HEAD`
 2. If rejected because the remote has new commits: `git pull --rebase origin <branch>`, resolve
@@ -106,13 +132,13 @@ One logical change per commit. If the diff mixes two tasks, split it into two co
 4. Confirm with `git status -sb` that the branch is not ahead of `origin`. If the push failed
    (auth, network), tell the member the exact error and the command to retry; do not report success.
 
-## 7. Pull request when the task is done
+## 8. Pull request when the task is done
 
 When the member says the task is finished (or all Next steps for the task are done), follow the
 `najdi-pr` skill (`../najdi-pr/SKILL.md`): it checks the branch, writes the PR from the worklog, and
 requests review from Naif Alotaibi and the task's **Reviewer**.
 
-## 8. Report back
+## 9. Report back
 
 Tell the member in a few lines: task ID, commit hash, branch, push status, worklog file updated, and
 any alignment or fairness issue you found.
