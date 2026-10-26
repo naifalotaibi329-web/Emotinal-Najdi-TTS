@@ -76,6 +76,13 @@ the chosen model, layers, CV and test scores).
 
 ## 3. Use
 
+Published (public, CC BY-NC-SA 4.0): **https://huggingface.co/nsa01n/najdi-classifier** — the
+dialect-vs-MSA head as `model.safetensors` + a numpy/transformers loader (`inference.py`). Re-export after
+retraining with `.venv-2/bin/python najdi-classifier/export_hf.py` (checks the export against
+`model.joblib`), then upload `outputs/najdi-classifier/hf/` with `huggingface_hub`. Card source:
+`hf_model_card.md`; loader source: `hf_inference.py`.
+
+
 ```python
 from najdi_score import DialectScorer, load_audio
 DialectScorer("outputs/najdi-classifier/model.joblib").p_dialect(load_audio("clip.wav"))   # 0..1
