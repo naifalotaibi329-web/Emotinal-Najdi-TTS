@@ -6,8 +6,14 @@ Runs on the storage server (SADA is ~77 GB; we only download the episodes we nee
   python3 sada_fetch.py select --root ~/sada [--per-class 1500 --per-show 60]
   python3 sada_fetch.py audio --root ~/sada [--workers 4]      # episodes used by the selection
   python3 sada_fetch.py cut   --root ~/sada                    # segments -> clips/<SegmentID>.wav + clips.jsonl
+  python3 sada_fetch.py extra --root ~/sada --env Music,Noisy  # more MSA shows -> selection_extra.jsonl
+  python3 sada_fetch.py audio --selection selection_extra.jsonl && python3 sada_fetch.py cut --selection selection_extra.jsonl
 
 Source of record: Kaggle sdaiancai/sada2022, version 23, CC BY-NC-SA 4.0 (docs/worklog/0.5.md).
+extra: MSA has only 19 shows in Clean audio, so `extra` adds every usable MSA segment from other
+environments (up to --per-show per show) plus the same number of segments of the other classes from the
+same environments, so the environment does not predict the label. Shows keep the split they already
+have; the existing selection (and features computed from it) is unchanged.
 Selection: single-speaker segments with a dialect label, --env environments (default Clean), 3-15 s; at most --per-show
 segments per show and dialect (taken from as few episode files as possible) so many shows are represented. Each show goes to exactly one split
 (train / valid / test), so the classifier is tested on shows and speakers it never saw.
@@ -121,6 +127,42 @@ def split_shows(shows, rng, valid=0.15, test=0.15):
     return {s: ("test" if i < nt else "valid" if i < nt + nv else "train") for i, s in enumerate(shows)}
 
 
+def pool_for(by, c, per_show, rng):
+    """Segments of class c: at most per_show per show, filled file by file (fewer episode files to fetch)."""
+    pool = []
+    for (cl, show), rs in sorted(by.items()):
+        if cl != c:
+            continue
+        files = defaultdict(list)
+        for r in rs:
+            files[r["FileName"]].append(r)
+        order = sorted(files)
+        rng.shuffle(order)
+        taken = []
+        for fname in order:
+            taken += files[fname]
+            if len(taken) >= per_show:
+                break
+        pool += taken[:per_show]
+    rng.shuffle(pool)
+    return pool
+
+
+def row_out(r, split):
+    return {"id": r["SegmentID"], "file": r["FileName"], "start": float(r["SegmentStart"]),
+            "end": float(r["SegmentEnd"]), "dialect": r["SpeakerDialect"], "label": label(r),
+            "show": r["ShowName"], "split": split[r["ShowName"]], "gender": r["SpeakerGender"],
+            "text": r["ProcessedText"], "sada_csv": r["_csv"], "env": r["Environment"].split(" -- ")[0]}
+
+
+def write_selection(root, name, out):
+    with open(root / name, "w", encoding="utf-8") as f:
+        for o in out:
+            f.write(json.dumps(o, ensure_ascii=False) + "\n")
+    files = sorted({o["file"] for o in out})
+    print(f"{len(out)} segments from {len(files)} episode files -> {root / name}")
+
+
 def cmd_select(root, args):
     rng = random.Random(args.seed)
     by = defaultdict(list)
@@ -131,45 +173,44 @@ def cmd_select(root, args):
     split = split_shows(all_shows, rng)  # one split per show, shared by every class
     chosen = []
     for c in (*CLASSES, "Other"):
-        pool = []
-        for (cl, show), rs in sorted(by.items()):
-            if cl != c:
-                continue
-            # fill each show's quota file by file, so fewer ~19 MB episode files are needed
-            files = defaultdict(list)
-            for r in rs:
-                files[r["FileName"]].append(r)
-            order = sorted(files)
-            rng.shuffle(order)
-            taken = []
-            for fname in order:
-                taken += files[fname]
-                if len(taken) >= args.per_show:
-                    break
-            pool += taken[: args.per_show]
-        rng.shuffle(pool)
-        pool = pool[: args.per_class]
+        pool = pool_for(by, c, args.per_show, rng)[: args.per_class]
         chosen += pool
         n = Counter(split[r["ShowName"]] for r in pool)
         print(f"{c:22}{len(pool):>6} segments, {len({r['ShowName'] for r in pool}):>3} shows "
               f"(train {n['train']}, valid {n['valid']}, test {n['test']})")
-    out = [{"id": r["SegmentID"], "file": r["FileName"], "start": float(r["SegmentStart"]),
-            "end": float(r["SegmentEnd"]), "dialect": r["SpeakerDialect"], "label": label(r),
-            "show": r["ShowName"], "split": split[r["ShowName"]], "gender": r["SpeakerGender"],
-            "text": r["ProcessedText"], "sada_csv": r["_csv"]} for r in chosen]
-    with open(root / "selection.jsonl", "w", encoding="utf-8") as f:
-        for o in out:
-            f.write(json.dumps(o, ensure_ascii=False) + "\n")
-    files = sorted({o["file"] for o in out})
-    print(f"{len(out)} segments from {len(files)} episode files -> {root / 'selection.jsonl'}")
+    write_selection(root, "selection.jsonl", [row_out(r, split) for r in chosen])
 
 
-def selection(root):
-    return [json.loads(l) for l in (root / "selection.jsonl").read_text(encoding="utf-8").splitlines()]
+def cmd_extra(root, args):
+    rng = random.Random(args.seed + 1)
+    main = selection(root, "selection.jsonl")
+    taken, split = {o["id"] for o in main}, {o["show"]: o["split"] for o in main}
+    by = defaultdict(list)
+    for r in rows(root):
+        if usable(r) and r["SegmentID"] not in taken:
+            by[(label(r), r["ShowName"])].append(r)
+    new_shows = sorted({s for _, s in by} - set(split))
+    split |= split_shows(new_shows, rng) if new_shows else {}  # unseen shows get their own split
+    msa = pool_for(by, "ModernStandardArabic", args.per_show, rng)
+    others = ("Najdi", "Hijazi", "Khaliji", "Other")
+    chosen = list(msa)
+    for c in others:  # same environments for the other classes, so noise or music does not mean "MSA"
+        chosen += pool_for(by, c, args.per_show, rng)[: len(msa) // len(others)]
+    for c in (*CLASSES, "Other"):
+        pool = [r for r in chosen if label(r) == c]
+        n = Counter(split[r["ShowName"]] for r in pool)
+        print(f"{c:22}{len(pool):>6} segments, {len({r['ShowName'] for r in pool}):>3} shows "
+              f"(train {n['train']}, valid {n['valid']}, test {n['test']})")
+    print(f"{len(new_shows)} shows not in the main selection")
+    write_selection(root, "selection_extra.jsonl", [row_out(r, split) for r in chosen])
+
+
+def selection(root, name):
+    return [json.loads(l) for l in (root / name).read_text(encoding="utf-8").splitlines()]
 
 
 def cmd_audio(root, args):
-    files = sorted({o["file"] for o in selection(root)})
+    files = sorted({o["file"] for o in selection(root, args.selection)})
     todo = [f for f in files if not (root / "audio" / f).exists()]
     print(f"{len(files)} episode files, {len(files) - len(todo)} present, {len(todo)} to download")
     with ThreadPoolExecutor(args.workers) as pool:
@@ -186,7 +227,7 @@ def cmd_audio(root, args):
 def cmd_cut(root, args):
     out_dir = root / "clips"
     out_dir.mkdir(exist_ok=True)
-    sel = selection(root)
+    sel = selection(root, args.selection)
     by_file = defaultdict(list)
     for o in sel:
         by_file[o["file"]].append(o)
@@ -209,15 +250,17 @@ def cmd_cut(root, args):
                         d.setframerate(sr)
                         d.writeframes(frames)
                 manifest.append({**o, "audio_path": f"clips/{dest.name}", "duration_s": round(o["end"] - o["start"], 3)})
-    with open(root / "clips.jsonl", "w", encoding="utf-8") as f:
+    name = args.selection.replace("selection", "clips")  # selection_extra.jsonl -> clips_extra.jsonl
+    with open(root / name, "w", encoding="utf-8") as f:
         for m in manifest:
             f.write(json.dumps(m, ensure_ascii=False) + "\n")
-    print(f"{len(manifest)} clips in {out_dir}, {missing} segments skipped (episode not downloaded)")
+    print(f"{len(manifest)} clips in {out_dir} -> {name}, {missing} segments skipped (episode not downloaded)")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["meta", "stats", "select", "audio", "cut"])
+    ap.add_argument("command", choices=["meta", "stats", "select", "extra", "audio", "cut"])
+    ap.add_argument("--selection", default="selection.jsonl", help="selection file for audio / cut")
     ap.add_argument("--root", default="~/sada")
     ap.add_argument("--per-class", type=int, default=1500)
     ap.add_argument("--per-show", type=int, default=60)

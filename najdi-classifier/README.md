@@ -13,6 +13,7 @@ Najdi vs other Saudi dialects needs the marker test set (proposal option B) or t
 |---|---|
 | `sada_fetch.py` | On the storage server (standard library only): SADA metadata, selection, episode download, segment cutting |
 | `najdi_classifier.ipynb` | Features, 5-class negative result, model comparison by show-grouped CV, test on unseen shows, sanity check on TTS outputs, saves the model |
+| `extract_features.py` | Whisper-encoder features, cached in `features.npz`; extracts only missing clips (GPU: minutes) |
 | `najdi_score.py` | Whisper-encoder features, the `LayerWeightedMLP` neural head, `DialectScorer`; shared by the notebook and `eval/metrics.py` |
 
 ## 1. Data (storage server)
@@ -30,10 +31,19 @@ nohup python3 sada_fetch.py audio --workers 16 > audio.log 2>&1 &
 python3 sada_fetch.py cut                         # clips/<SegmentID>.wav + clips.jsonl
 ```
 
+More MSA shows (Clean audio has only 19): `extra` adds every usable MSA segment from Music/Noisy audio
+plus the same number of dialect segments from the same environments, keeping each show's split:
+
+```bash
+python3 sada_fetch.py extra --env Music,Noisy                 # -> selection_extra.jsonl (1,018 segments)
+python3 sada_fetch.py audio --selection selection_extra.jsonl --workers 32
+python3 sada_fetch.py cut --selection selection_extra.jsonl    # -> clips_extra.jsonl
+```
+
 Then copy the clips (~1 GB) to the machine that trains:
 
 ```bash
-rsync -a nsa@192.168.1.134:sada/clips nsa@192.168.1.134:sada/clips.jsonl outputs/sada/
+rsync -a nsa@192.168.1.134:sada/clips nsa@192.168.1.134:sada/clips.jsonl nsa@192.168.1.134:sada/clips_extra.jsonl outputs/sada/
 ```
 
 Source of record: Kaggle `sdaiancai/sada2022` v23, CC BY-NC-SA 4.0 (`docs/worklog/0.5.md`). The data,
@@ -53,6 +63,11 @@ caffeinate -i najdi-classifier/.venv/bin/jupyter nbconvert --to notebook --execu
   --ExecutePreprocessor.timeout=-1 najdi-classifier/najdi_classifier.ipynb
 ```
 In VS Code / Cursor: open the notebook → Select Kernel → "Python (najdi-classifier)".
+
+Faster features on a GPU (a vast.ai RTX 4090 extracted 1,018 clips in 95 s): copy `outputs/sada/` and
+`outputs/najdi-classifier/features.npz` there, run `python najdi-classifier/extract_features.py --device
+cuda`, and copy `features.npz` back; the notebook then only loads it. Features match across machines
+(float32; max difference ~1e-5 between the 4090 and the M5).
 
 Candidates (logistic regression, RBF-SVM, gradient boosting, a class-weighted neural head with learned
 layer weights) are compared by 5-fold CV grouped by TV show on train + valid; the best by CV AUC is refit

@@ -6,7 +6,8 @@
 - speaker_sim: cosine similarity of speaker embeddings (ECAPA-TDNN or WavLM x-vector, set in the config)
   between the output and its reference clip. eval/calibrate_speaker_sim.py checks which one separates voices.
 - dialect: P(dialect), the probability that the clip is spoken dialect rather than MSA, from a SADA-trained
-  classifier (najdi-classifier/; proposal pending in 0.3). It does not separate Najdi from other dialects.
+  classifier (najdi-classifier/; proposal pending in 0.3): audio, fused with a text model on the clip's
+  STT transcript when the asr metric runs. It does not separate Najdi from other dialects.
 - markers: Najdi marker score (eval/markers.py): per tagged slot, does the Najdi or the MSA pronunciation
   fit the audio better. Needs test items with slotted phonemes (eval/markers/build_markers.py).
 - emotion: slot for the 3.5 classifier (not available yet).
@@ -147,7 +148,7 @@ class Metrics:
         return float(np.dot(self.embed(audio), self.embed(ref_audio)))
 
     # --- dialect vs MSA ---------------------------------------------------------------------------
-    def dialect(self, audio):
+    def dialect(self, audio, transcript=None):
         if self._dialect is None:
             import sys
 
@@ -158,7 +159,7 @@ class Metrics:
             if not model.is_absolute():
                 model = Path(__file__).resolve().parent.parent / model
             self._dialect = DialectScorer(model, self.device)
-        return {"p_dialect": self._dialect.p_dialect(audio)}
+        return self._dialect.scores(audio, transcript)
 
     # --- Najdi markers ----------------------------------------------------------------------------
     def markers(self, audio, phonemes):
@@ -171,7 +172,7 @@ class Metrics:
         return {"marker_slots": self._markers.score(audio, phonemes)}
 
     # --- all metrics for one clip ----------------------------------------------------------------
-    def score(self, wav_path, target_text, ref_path, phonemes=None):
+    def score(self, wav_path, target_text, ref_path, phonemes=None, transcript=None):
         audio = load_audio(wav_path)
         row = {"duration_s": round(len(audio) / SR, 3)}
         if self.cfg.get("utmos") is not None:
@@ -180,8 +181,8 @@ class Metrics:
             row |= self.asr(audio, target_text)
         if self.cfg.get("speaker_sim") is not None:
             row["speaker_sim"] = self.speaker_sim(audio, load_audio(ref_path))
-        if self.cfg.get("dialect") is not None:
-            row |= self.dialect(audio)
+        if self.cfg.get("dialect") is not None:  # the text side reads this clip's STT transcript
+            row |= self.dialect(audio, row.get("asr_text", transcript))
         if self.cfg.get("markers") is not None:
             row |= self.markers(audio, phonemes)
         if self.cfg.get("emotion") is not None:

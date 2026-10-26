@@ -106,7 +106,8 @@ def score(cfg, items, run_dir, systems, device, rescore, only=None):
             for r in old:
                 p = items.get(r["id"])
                 if p is not None:
-                    fresh = sub.score(wav_for(cfg, name, r["id"], p, run_dir), p["text"], p["ref_audio"], p["phonemes"])
+                    fresh = sub.score(wav_for(cfg, name, r["id"], p, run_dir), p["text"], p["ref_audio"], p["phonemes"],
+                                      r.get("asr_text"))  # keep the existing transcript for the dialect text side
                     r |= {k: v for k, v in fresh.items() if k != "duration_s"}
                 new.append(r)
             write_jsonl(path, new)
@@ -146,7 +147,7 @@ METRICS = [  # summary key, per-item numerator field, denominator field (None = 
 # ق→g separated Najdi from MSA readings with AUC 1.00; diphthongs 0.66, ك→ts 0.74 and gahawa 0.56 did not)
 MARKER_MAIN = ("QAF",)
 MARKER_COLS = ("QAF", "KAF", "DIPH", "GAHAWA", "THETA", "DHAL", "JIM")
-MARKER_MAX_CER = 0.3  # clips above this per-item CER are left out of the marker shares
+MARKER_MAX_CER = 0.3  # clips above this per-item CER are left out of the marker shares and P(dialect)
 
 
 def item_arrays(rows):
@@ -160,6 +161,9 @@ def item_arrays(rows):
             n = np.array([r[num] for r in rows], dtype=float)
             out[key] = (np.minimum(n, 1.0) if key == "cer_item_capped" else n,
                         np.array([r[den] for r in rows], dtype=float) if den else np.ones(len(rows)))
+    if "p_dialect" in out:  # garbled speech also looks "not MSA", so only clips the STT can follow count
+        ok = np.array([r.get("cer") is None or r["cer"] <= MARKER_MAX_CER for r in rows], dtype=float)
+        out["p_dialect"] = (out["p_dialect"][0] * ok, ok)
     if rows and all("marker_slots" in r for r in rows):  # share of slots realised the Najdi way
         groups = {f: (f,) for r in rows for f in (s["feature"] for s in r["marker_slots"])} | {"najdi_markers": MARKER_MAIN}
         # on unintelligible audio the forced choice is noise, so only clips the STT can follow count
@@ -214,7 +218,9 @@ def summarize(cfg, items, run_dir, name):
         # STT hallucination loops can push one item's CER far above 1; this mean caps each item at 1
         s["cer_item_capped"] = statistics.fmean(min(r["cer"], 1.0) for r in rows)
     s["speaker_sim"], s["speaker_sim_sd"] = mean_sd(r.get("speaker_sim") for r in rows)
-    s["p_dialect"], s["p_dialect_sd"] = mean_sd(r.get("p_dialect") for r in rows)
+    gated = [r for r in rows if r.get("cer") is None or r["cer"] <= MARKER_MAX_CER]
+    s["p_dialect"], s["p_dialect_sd"] = mean_sd(r.get("p_dialect") for r in gated)
+    s["p_dialect_items"] = sum(r.get("p_dialect") is not None for r in gated)
     ordered = [scores[i] for i in items if i in scores]
     for key, (num, den) in item_arrays(ordered).items():
         if not den.sum():
@@ -270,8 +276,9 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
               "| System | Scored | " + " | ".join(c[1] for c in cols) + " | RTF ↓ |",
               "|---|---|" + "---|" * len(cols) + "---|"]
     for s in summary:
-        lines.append(f"| {s['system']} | {s['scored']}/{s['items']} | "
-                     + " | ".join(cell(s, k, nd) for k, _, nd in cols) + f" | {fmt(s.get('rtf'), 2)} |")
+        cells = [cell(s, k, nd) + (f" n={s['p_dialect_items']}" if k == "p_dialect" and s.get("p_dialect_items", s["scored"]) < s["scored"] else "")
+                 for k, _, nd in cols]
+        lines.append(f"| {s['system']} | {s['scored']}/{s['items']} | " + " | ".join(cells) + f" | {fmt(s.get('rtf'), 2)} |")
     if any("najdi_markers" in s for s in summary):
         lines += ["", "## Najdi markers: share of tagged slots realised the Najdi way", "",
                   "Validated on native Najdi vs MSA readings: ق→g (QAF; the pooled Najdi markers score). "
@@ -298,8 +305,9 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
               "CER/item ≤1 is the mean per-item CER with each item capped at 1, so one hallucinated transcript "
               "cannot dominate. "
               "Speaker sim compares each output with its reference clip. "
-              "P(dialect) is the probability of spoken dialect rather than MSA; it does not tell Najdi from other dialects, "
-              "and unintelligible speech also scores as dialect, so read it together with CER. "
+              "P(dialect) is the probability of spoken dialect rather than MSA (audio, fused with the STT transcript); "
+              f"it does not tell Najdi from other dialects, and it counts only clips with CER/item ≤ {MARKER_MAX_CER} "
+              "(n = clips counted when fewer), because garbled speech also looks 'not MSA'. "
               "Najdi markers is the share of tagged ق slots where the phoneme recognizer prefers the Najdi "
               "pronunciation (g) over the MSA one (q) (eval/markers.py); the other features did not pass native calibration. "
               "CIs cover test-item sampling only, not seeds or listeners.", ""]

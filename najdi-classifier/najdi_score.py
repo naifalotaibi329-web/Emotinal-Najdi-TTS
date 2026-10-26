@@ -6,16 +6,34 @@ on SADA (MSA vs every spoken dialect). The trained bundle (git-ignored) is
 outputs/najdi-classifier/model.joblib. A 5-class Najdi / Hijazi / Khaliji classifier was tried first
 and does not generalize to unseen shows (docs/worklog/3.1.md), so the score is P(dialect), not P(Najdi).
 
+Text side (optional in the bundle): a dialect-vs-MSA text model on the STT transcript of the clip
+(spelling and word cues such as وش / ماذا, الحين / الآن), trained on Whisper transcripts of the same SADA
+clips. With a transcript, P(dialect) = (1 - w) * P_audio + w * P_text, w chosen by show-grouped CV.
+
   from najdi_score import DialectScorer
   scorer = DialectScorer("outputs/najdi-classifier/model.joblib")
-  scorer.p_dialect(audio_16k)   # 0.97 -> sounds like spoken dialect, 0.05 -> sounds like MSA
+  scorer.p_dialect(audio_16k)                 # audio only: 0.97 dialect-like, 0.05 MSA-like
+  scorer.scores(audio_16k, "وش تبي الحين")    # {"p_dialect", "p_dialect_audio", "p_dialect_text"}
 """
+
+import re
+import unicodedata
 
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
 
 SR = 16000
 FRAMES_PER_S = 50  # Whisper encoder output rate (30 s -> 1500 frames)
+
+
+_DIACRITICS = re.compile("[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
+_LETTERS = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه", "ؤ": "و", "ئ": "ي"})
+
+
+def normalize_text(text):
+    """Transcript normalizer for the text model (a module-level function, so the model pickles)."""
+    text = _DIACRITICS.sub("", unicodedata.normalize("NFKC", text or "")).translate(_LETTERS)
+    return " ".join(re.sub(r"[^\w\s]|\d|_", " ", text).split())
 
 
 def device_name(name="auto"):
@@ -137,11 +155,23 @@ class DialectScorer:
         self.bundle = joblib.load(model_path)
         self.encoder = WhisperEncoder(self.bundle["encoder"], device)
 
-    def proba(self, audio):
+    def p_audio(self, audio):
         layers, model = self.bundle["layers"], self.bundle["model"]
         f = self.encoder(audio, layers)
         p = model.predict_proba(np.concatenate([f[l] for l in layers])[None])[0]
-        return dict(zip(model.classes_, map(float, p)))
+        return float(p[list(model.classes_).index("Dialect")])
 
-    def p_dialect(self, audio):
-        return self.proba(audio)["Dialect"]
+    def p_text(self, transcript):
+        model = self.bundle.get("text_model")
+        if model is None or not normalize_text(transcript):
+            return None
+        return float(model.predict_proba([transcript])[0][list(model.classes_).index("Dialect")])
+
+    def scores(self, audio, transcript=None):
+        pa = self.p_audio(audio)
+        pt = self.p_text(transcript) if transcript is not None else None
+        w = self.bundle.get("text_weight", 0.0)
+        return {"p_dialect": pa if pt is None else (1 - w) * pa + w * pt, "p_dialect_audio": pa, "p_dialect_text": pt}
+
+    def p_dialect(self, audio, transcript=None):
+        return self.scores(audio, transcript)["p_dialect"]
