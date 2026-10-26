@@ -49,8 +49,9 @@
       "model": "utmos22_strong"
     },
     "asr": {
-      "model": "openai/whisper-large-v3-turbo",
-      "language": "arabic"
+      "backend": "cohere",
+      "model": "CohereLabs/cohere-transcribe-arabic-07-2026",
+      "language": "ar"
     },
     "speaker_sim": {
       "backend": "ecapa",

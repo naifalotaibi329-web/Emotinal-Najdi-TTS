@@ -1,8 +1,9 @@
 """Task 3.1: automatic metrics for synthesized speech (docs/architecture.md, section 7).
 
 - utmos: UTMOS22 strong (SpeechMOS). Naturalness, secondary only: the predictor is English-trained.
-- asr: transcribe with an STT model and compare with the target text -> CER / WER. The STT model is a
-  placeholder (Whisper) until 3.2 selects one; set it in the eval config. Task 3.4 owns the final metric.
+- asr: transcribe with an STT model and compare with the target text -> CER / WER. Backend "cohere"
+  (Cohere Transcribe Arabic, the 3.1 default since 2026-10-26) or Whisper ("backend" left out); set it in
+  the eval config. 3.2 selects the project's STT; task 3.4 owns the final metric.
 - speaker_sim: cosine similarity of speaker embeddings (ECAPA-TDNN or WavLM x-vector, set in the config)
   between the output and its reference clip. eval/calibrate_speaker_sim.py checks which one separates voices.
 - dialect: P(dialect), the probability that the clip is spoken dialect rather than MSA, from a SADA-trained
@@ -93,6 +94,39 @@ def load_speaker_model(cfg, device):
     raise ValueError(f"unknown speaker_sim backend: {backend}")
 
 
+def load_cohere_asr(cfg, device):
+    """Cohere Transcribe Arabic (CohereLabs/cohere-transcribe-arabic-07-2026, Apache-2.0, gated: accept the
+    terms on its Hugging Face page). Runs in bf16 on CUDA and Apple MPS; long audio is chunked by the processor."""
+    import torch
+    from transformers import AutoProcessor, CohereAsrForConditionalGeneration
+
+    proc = AutoProcessor.from_pretrained(cfg["model"])
+    model = CohereAsrForConditionalGeneration.from_pretrained(cfg["model"]).to(device).eval()
+    lang = cfg.get("language", "ar")
+
+    def run(audio):
+        inputs = proc(audio, sampling_rate=SR, return_tensors="pt", language=lang)
+        chunks = inputs.pop("audio_chunk_index", None)
+        inputs = inputs.to(model.device, dtype=model.dtype)
+        with torch.no_grad():
+            out = model.generate(**inputs, max_new_tokens=cfg.get("max_new_tokens", 256))
+        kw = {"audio_chunk_index": chunks, "language": lang} if chunks is not None else {}
+        text = proc.decode(out, skip_special_tokens=True, **kw)
+        return text[0] if isinstance(text, list) else text
+
+    return run
+
+
+def load_whisper_asr(cfg, device):
+    import torch
+    from transformers import pipeline
+
+    dtype = torch.float16 if device == "cuda" else torch.float32
+    asr = pipeline("automatic-speech-recognition", model=cfg["model"], torch_dtype=dtype, device=device)
+    kwargs = {"language": cfg.get("language", "arabic"), "task": "transcribe"}
+    return lambda audio: asr({"raw": audio, "sampling_rate": SR}, generate_kwargs=kwargs)["text"]
+
+
 class Metrics:
     def __init__(self, cfg, device="auto"):
         self.cfg = cfg
@@ -122,18 +156,10 @@ class Metrics:
 
     # --- STT -> CER / WER ------------------------------------------------------------------------
     def transcribe(self, audio):
-        import torch
-        from transformers import pipeline
-
         if self._asr is None:
             c = self.cfg["asr"]
-            dtype = torch.float16 if self.device == "cuda" else torch.float32
-            self._asr = pipeline(
-                "automatic-speech-recognition", model=c["model"], torch_dtype=dtype, device=self.device
-            )
-            self._asr_kwargs = {"language": c.get("language", "arabic"), "task": "transcribe"}
-        out = self._asr({"raw": audio, "sampling_rate": SR}, generate_kwargs=self._asr_kwargs)
-        return out["text"].strip()
+            self._asr = (load_cohere_asr if c.get("backend") == "cohere" else load_whisper_asr)(c, self.device)
+        return self._asr(audio).strip()
 
     def asr(self, audio, target):
         hyp = self.transcribe(audio)

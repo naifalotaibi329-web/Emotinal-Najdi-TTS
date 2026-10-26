@@ -26,8 +26,9 @@
   "metrics": {
     "utmos": null,
     "asr": {
-      "model": "openai/whisper-large-v3-turbo",
-      "language": "arabic"
+      "backend": "cohere",
+      "model": "CohereLabs/cohere-transcribe-arabic-07-2026",
+      "language": "ar"
     },
     "speaker_sim": null,
     "dialect": {

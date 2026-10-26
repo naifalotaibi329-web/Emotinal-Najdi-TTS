@@ -259,6 +259,8 @@ def summarize(cfg, items, run_dir, name):
     s["p_dialect"], s["p_dialect_sd"] = mean_sd(r.get("p_dialect") for r in gated)
     s["p_dialect_items"] = sum(r.get("p_dialect") is not None for r in gated)
     ordered = [scores[i] for i in items if i in scores]
+    if ordered and all("marker_slots" in r for r in ordered):  # clips that pass the CER gate
+        s["marker_items"] = sum(r.get("cer") is None or r["cer"] <= MARKER_MAX_CER for r in ordered)
     for key, (num, den) in item_arrays(ordered).items():
         if not den.sum():
             continue
@@ -266,8 +268,7 @@ def summarize(cfg, items, run_dir, name):
         if key.startswith(("marker_", "najdi_markers")):
             s[key] = float(num.sum() / den.sum()) if den.sum() else None
             s[key + "_slots"] = int(den.sum())
-            if key == "najdi_markers":
-                s["marker_items"] = int((den > 0).sum())
+
     s["duration_s"] = sum(r["duration_s"] for r in rows)
     if log:  # real-time factor: synthesis seconds per second of audio, model loading excluded
         s["rtf"] = sum(r["seconds"] for r in log) / max(sum(r["audio_s"] for r in log), 1e-9)

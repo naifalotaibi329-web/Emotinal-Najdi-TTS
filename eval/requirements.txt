@@ -1,6 +1,8 @@
 torch
 torchaudio
-transformers
+transformers>=5.4  # Cohere Transcribe Arabic needs 5.4+
+sentencepiece
+protobuf
 librosa
 numpy
 speechbrain
