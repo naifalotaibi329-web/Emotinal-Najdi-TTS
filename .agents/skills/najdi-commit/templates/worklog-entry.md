@@ -10,10 +10,10 @@ Owner: <name> · Proposal goal: <Objective N / RQn> · Depends on: <IDs>
 ## <YYYY-MM-DD> · <author> · <short commit hash>
 
 **What I did**
-- 
+-
 
 **Why / proposal goal**
-- Task <ID> → <Objective / RQ>. 
+- Task <ID> → <Objective / RQ>.
 
 **How to run / reproduce**
 ```bash
@@ -27,7 +27,7 @@ Data / checkpoints: <links, never the files>
 |  |  |  |  |
 
 **Problems / decisions**
-- 
+-
 
 **Next steps**
-- 
+-

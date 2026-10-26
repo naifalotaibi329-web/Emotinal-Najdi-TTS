@@ -12,7 +12,13 @@ cd Emotinal-Najdi-TTS
 bash .agents/skills/najdi-commit/scripts/install-hooks.sh
 git config user.name  "Your Name"
 git config user.email "you@example.com"   # the email on your GitHub account
+pip install pre-commit                     # lint + spacing checks on every commit (or have uv: uvx is used)
 ```
+
+Every commit runs the checks in `.pre-commit-config.yaml` on the staged files: ruff lint and format
+(settings in `ruff.toml`, 120 columns) and whitespace / end-of-file / JSON / YAML checks. If a check fixes
+a file, the commit stops: review the change, `git add` it, and commit again. Run them on everything with
+`pre-commit run --all-files`. Hand-laid tables can be kept with `# fmt: off` / `# fmt: on`.
 
 ## How we work (with any AI coding agent)
 

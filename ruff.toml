@@ -1,0 +1,14 @@
+# Lint + format settings for the whole repo (task 0.0); used by .pre-commit-config.yaml.
+line-length = 120
+target-version = "py310"  # the oldest venv in use (CosyVoice needs Python 3.10)
+extend-exclude = ["outputs", ".venv*", "**/.venv"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+  "E501",  # long lines: the formatter wraps code; long strings and tables stay readable
+  "E741",  # `l` is the usual name for a layer index in this code
+]
+
+[lint.isort]
+known-first-party = ["common", "metrics", "markers", "najdi_score", "runner", "run", "extract_features"]

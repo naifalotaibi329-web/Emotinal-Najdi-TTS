@@ -77,12 +77,17 @@ def cmd_design(args):
         return
     key = load_env()
     for v in voices:
-        res = call("POST", "/v1/text-to-voice/design?output_format=mp3_44100_128", key, {
-            "voice_description": description(roster, v),
-            "model_id": roster["design_model"],
-            "text": roster["preview_text"],
-            "seed": args.seed,
-        })
+        res = call(
+            "POST",
+            "/v1/text-to-voice/design?output_format=mp3_44100_128",
+            key,
+            {
+                "voice_description": description(roster, v),
+                "model_id": roster["design_model"],
+                "text": roster["preview_text"],
+                "seed": args.seed,
+            },
+        )
         d = OUT / v["name"]
         d.mkdir(parents=True, exist_ok=True)
         ids = []
@@ -106,12 +111,17 @@ def cmd_save(args):
         print(f"{name}: preview {idx} ({gen_id})")
         if not args.run:
             continue
-        res = call("POST", "/v1/text-to-voice", key, {
-            "voice_name": name,
-            "voice_description": description(full, v)[:1000],
-            "generated_voice_id": gen_id,
-            "labels": {"gender": v["gender"], "age": v["age"], "project": "najdi-tts"},
-        })
+        res = call(
+            "POST",
+            "/v1/text-to-voice",
+            key,
+            {
+                "voice_name": name,
+                "voice_description": description(full, v)[:1000],
+                "generated_voice_id": gen_id,
+                "labels": {"gender": v["gender"], "age": v["age"], "project": "najdi-tts"},
+            },
+        )
         saved[name] = {"voice_id": res["voice_id"], "gender": v["gender"], "age": v["age"]}
         # write after each voice so a failure part-way (e.g. voice limit) keeps the saved ones
         VOICE_IDS.write_text(json.dumps(saved, indent=2, ensure_ascii=False) + "\n")
