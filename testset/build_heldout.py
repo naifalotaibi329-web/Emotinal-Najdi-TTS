@@ -1,0 +1,244 @@
+"""Task 0.4: build the held-out Najdi test set from SADA (standard library only; runs on the storage server).
+
+  scp testset/build_heldout.py nsa@192.168.1.134:~/sada/ && ssh nsa@192.168.1.134
+  cd ~/sada
+  python3 build_heldout.py select       # -> heldout/selection.jsonl (items + their reference clips), stats
+  python3 build_heldout.py audio        # download the episode files not yet on disk
+  python3 build_heldout.py cut          # -> heldout/clips/*.wav, test.jsonl, refs.jsonl, exclusion.json
+Then copy heldout/ to the machine that evaluates (outputs/heldout/) and record the sha256 of test.jsonl.
+
+What the set is (docs/evaluation-plan.md, docs/architecture.md section 3.1):
+- Real Najdi speech: SADA segments labelled SpeakerDialect=Najdi, Clean audio, one speaker, 3-12 s,
+  with a hand transcript (GroundTruthText as `text`, ProcessedText kept as `text_processed`).
+- Held out by TV show: HELDOUT_SHOWS are whole shows, so no speaker of the test set appears in training
+  (SADA speaker IDs are only unique within an episode file, so a speaker-level split is not possible).
+  They are the shows the 3.1 dialect classifier was tested on, so it never trained on them either.
+  exclusion.json lists the shows, speakers and segment IDs that 1.1 and every training manifest exclude.
+- At most PER_SPEAKER items per speaker; every eligible female segment is kept (the shows are ~85% male).
+- Each item has one fixed voice reference: another Clean segment of the same speaker in the same episode
+  (refs.jsonl, the eval pipeline's reference format). Items without one are dropped.
+- emotion / emotion_src are null: SADA has no emotion labels; manual labels are a later 0.4 step.
+  text_norm is null until the 1.6 normalizer exists.
+Source of record: Kaggle sdaiancai/sada2022 v23, CC BY-NC-SA 4.0.
+"""
+
+import argparse
+import csv
+import io
+import json
+import random
+import time
+import urllib.error
+import urllib.request
+import wave
+import zipfile
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+URL = "https://www.kaggle.com/api/v1/datasets/download/sdaiancai/sada2022/"
+CSVS = ("train.csv", "valid.csv", "test.csv")
+# the 3.1 dialect classifier's test shows (najdi-classifier/sada_fetch.py, seed 7): 8.1 h of Najdi
+HELDOUT_SHOWS = (
+    "حكايات بابا فرحان", "العبقري الصغير", "قلوب من ورق", "برنامج اخر الأسبوع", "حالتنا حالة",
+    "الف ميل", "شباب البومب", "عودة عصويد", "جد x مسافات إنسانية",
+)  # fmt: skip
+MIN_S, MAX_S = 3.0, 12.0  # test items: long enough to judge, short enough for every TTS
+REF_MIN_S, REF_MAX_S = 3.0, 12.0
+PER_SPEAKER = 4
+SEED = 4
+
+
+def download(name, dest):
+    """One dataset file; Kaggle may serve it zipped. Resumable by file."""
+    dest = Path(dest)
+    if dest.exists():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(6):
+        try:
+            # nested paths need "/" encoded as %2F, or Kaggle answers 404
+            with urllib.request.urlopen(URL + urllib.request.quote(name, safe=""), timeout=300) as r:
+                data = r.read()
+            break
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == 5:
+                raise
+            time.sleep(2**attempt * 2)
+    if data[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            data = z.read(z.namelist()[0])
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    tmp.write_bytes(data)
+    tmp.rename(dest)
+    return dest
+
+
+def rows(root):
+    for name in CSVS:
+        with open(root / name, encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f):
+                try:
+                    r["_len"] = float(r["SegmentLength"])
+                except ValueError:
+                    continue
+                r["_csv"] = name
+                r["_speaker"] = f"{r['FileName']}|{r['Speaker']}"  # unique only within an episode file
+                yield r
+
+
+def clean(r, lo, hi):
+    return (
+        r["SpeakerDialect"] == "Najdi"
+        and r["Environment"].split(" -- ")[0] == "Clean"
+        and r["Speaker"].strip()
+        and (r["ProcessedText"] or "").strip()
+        and lo <= r["_len"] <= hi
+    )
+
+
+def cmd_select(root, args):
+    rng = random.Random(SEED)
+    shows = set(HELDOUT_SHOWS)
+    all_rows = [r for r in rows(root) if r["ShowName"] in shows]
+    missing = shows - {r["ShowName"] for r in all_rows}
+    if missing:
+        raise SystemExit(f"shows not found in the SADA metadata: {sorted(missing)}")
+    by_speaker = defaultdict(list)
+    for r in all_rows:
+        if clean(r, min(MIN_S, REF_MIN_S), max(MAX_S, REF_MAX_S)):
+            by_speaker[r["_speaker"]].append(r)
+    items = []
+    for spk in sorted(by_speaker):
+        segs = sorted(by_speaker[spk], key=lambda r: r["SegmentID"])
+        if len(segs) < 2:  # needs a second clip of the same speaker as its reference
+            continue
+        rng.shuffle(segs)
+        cands = [r for r in segs if MIN_S <= r["_len"] <= MAX_S]
+        female = cands and cands[0]["SpeakerGender"] == "Female"
+        chosen = cands if female else cands[: args.per_speaker]
+        refs = [r for r in segs if r not in chosen and REF_MIN_S <= r["_len"] <= REF_MAX_S]
+        if not refs:  # keep one candidate back as the reference
+            if len(chosen) < 2:
+                continue
+            refs = [chosen.pop()]
+        ref = max(refs, key=lambda r: min(r["_len"], 8.0))  # prefer a reference of ~8 s or more
+        items += [(r, ref) for r in chosen]
+    out = [
+        {
+            "id": f"sada_{r['SegmentID']}",
+            "segment": r["SegmentID"],
+            "file": r["FileName"],
+            "start": float(r["SegmentStart"]),
+            "end": float(r["SegmentEnd"]),
+            "text": r["GroundTruthText"].strip() or r["ProcessedText"].strip(),
+            "text_processed": r["ProcessedText"].strip(),
+            "speaker_id": f"sada:{r['_speaker']}",
+            "gender": r["SpeakerGender"],
+            "age": r["SpeakerAge"].split(" -- ")[0],
+            "show": r["ShowName"],
+            "category": r["Category"],
+            "sada_csv": r["_csv"],
+            "ref_segment": ref["SegmentID"],
+            "ref_file": ref["FileName"],
+            "ref_start": float(ref["SegmentStart"]),
+            "ref_end": float(ref["SegmentEnd"]),
+            "ref_text": ref["GroundTruthText"].strip() or ref["ProcessedText"].strip(),
+        }
+        for r, ref in items
+    ]
+    (root / "heldout").mkdir(exist_ok=True)
+    with open(root / "heldout" / "selection.jsonl", "w", encoding="utf-8") as f:
+        for o in out:
+            f.write(json.dumps(o, ensure_ascii=False) + "\n")
+    # everything 1.1 must exclude: whole shows, plus their speakers and segments as a code-level check
+    excl = {
+        "shows": sorted(shows),
+        "speakers": sorted({r["_speaker"] for r in all_rows}),
+        "segments": sorted({r["SegmentID"] for r in all_rows}),
+        "note": "Task 0.4 held-out shows: exclude every SADA segment of these shows from training.",
+    }
+    (root / "heldout" / "exclusion.json").write_text(json.dumps(excl, ensure_ascii=False, indent=1))
+    hours = sum(o["end"] - o["start"] for o in out) / 3600
+    print(f"{len(out)} items, {hours:.2f} h, {len({o['speaker_id'] for o in out})} speakers, "
+          f"{len({o['show'] for o in out})} shows, {len({o['file'] for o in out} | {o['ref_file'] for o in out})} episode files")  # fmt: skip
+    print("gender:", dict(Counter(o["gender"] for o in out)), "| age:", dict(Counter(o["age"] for o in out)))
+    print("per show:", dict(Counter(o["show"] for o in out).most_common()))
+    print(f"excluded from training: {len(excl['shows'])} shows, {len(excl['speakers'])} speakers, "
+          f"{len(excl['segments'])} segments")  # fmt: skip
+
+
+def selection(root):
+    path = root / "heldout" / "selection.jsonl"
+    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def cmd_audio(root, args):
+    files = sorted({o[k] for o in selection(root) for k in ("file", "ref_file")})
+    todo = [f for f in files if not (root / "audio" / f).exists()]
+    print(f"{len(files)} episode files, {len(files) - len(todo)} present, {len(todo)} to download", flush=True)
+    with ThreadPoolExecutor(args.workers) as pool:
+        futs = {pool.submit(download, f, root / "audio" / f): f for f in todo}
+        for i, fut in enumerate(as_completed(futs), 1):
+            try:
+                fut.result()
+            except Exception as e:  # noqa: BLE001 - log and continue; rerun to retry
+                print(f"{futs[fut]}: {e!r}", flush=True)
+            if i % 25 == 0 or i == len(todo):
+                print(f"{i}/{len(todo)} files", flush=True)
+
+
+def cut(src, start, end, dest):
+    with wave.open(str(src)) as w:
+        sr, width, ch = w.getframerate(), w.getsampwidth(), w.getnchannels()
+        w.setpos(int(start * sr))
+        frames = w.readframes(int((end - start) * sr))
+    with wave.open(str(dest), "wb") as d:
+        d.setnchannels(ch)
+        d.setsampwidth(width)
+        d.setframerate(sr)
+        d.writeframes(frames)
+
+
+def cmd_cut(root, args):
+    out_dir = root / "heldout" / "clips"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    test, refs, missing = [], [], 0
+    for o in selection(root):
+        src, ref_src = root / "audio" / o["file"], root / "audio" / o["ref_file"]
+        if not (src.exists() and ref_src.exists()):
+            missing += 1
+            continue
+        for seg, s, e, f in ((o["segment"], o["start"], o["end"], src), (o["ref_segment"], o["ref_start"], o["ref_end"], ref_src)):  # fmt: skip
+            dest = out_dir / f"{seg}.wav"
+            if not dest.exists():
+                cut(f, s, e, dest)
+        test.append({
+            "id": o["id"], "audio_path": f"clips/{o['segment']}.wav", "text": o["text"], "text_norm": None,
+            "text_processed": o["text_processed"], "speaker_id": o["speaker_id"], "source": "sada",
+            "duration_s": round(o["end"] - o["start"], 3), "emotion": None, "emotion_src": None,
+            "split": "test_heldout", "gender": o["gender"], "age": o["age"], "show": o["show"],
+            "category": o["category"], "sada_segment": o["segment"], "sada_csv": o["sada_csv"],
+        })  # fmt: skip
+        refs.append({"id": o["id"], "ref_id": f"sada_{o['ref_segment']}", "ref_audio": f"clips/{o['ref_segment']}.wav",
+                     "ref_text": o["ref_text"]})  # fmt: skip
+    for name, data in (("test.jsonl", test), ("refs.jsonl", refs)):
+        with open(root / "heldout" / name, "w", encoding="utf-8") as f:
+            for r in data:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"{len(test)} test items + references -> {root / 'heldout'} ({missing} skipped: episode not downloaded)")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", choices=["select", "audio", "cut"])
+    ap.add_argument("--root", default="~/sada")
+    ap.add_argument("--per-speaker", type=int, default=PER_SPEAKER)
+    ap.add_argument("--workers", type=int, default=16)
+    args = ap.parse_args()
+    root = Path(args.root).expanduser()
+    {"select": cmd_select, "audio": cmd_audio, "cut": cmd_cut}[args.command](root, args)
+
+
+if __name__ == "__main__":
+    main()
