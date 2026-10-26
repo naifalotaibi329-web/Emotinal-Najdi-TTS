@@ -21,6 +21,8 @@ from voices import ROOT, load_env  # noqa: E402
 
 OUT = ROOT / "outputs" / "synthetic" / "sentences.jsonl"
 
+# hand-laid table: keep the formatter from putting one item per line
+# fmt: off
 TOPICS = [
     "family gatherings and relatives", "Arabic coffee, dates and hospitality", "desert trips and camping (kashta)",
     "weather: heat, dust, rain and winter in Riyadh", "food and home cooking", "restaurants and cafes",
@@ -31,6 +33,7 @@ TOPICS = [
     "giving directions and places in Riyadh", "childhood memories", "plans for the weekend",
     "complaints and everyday problems", "news and conversations at the majlis", "jobs and career plans",
 ]
+# fmt: on
 
 PROMPT = """Write {n} different sentences that a native speaker from Najd (Riyadh, Qassim) would say in
 everyday speech, about: {topic}.
@@ -98,7 +101,9 @@ def main():
                 if s in seen:
                     continue
                 seen.add(s)
-                f.write(json.dumps({"id": f"syn_{len(seen):06d}", "text": s, "topic": topic}, ensure_ascii=False) + "\n")
+                f.write(
+                    json.dumps({"id": f"syn_{len(seen):06d}", "text": s, "topic": topic}, ensure_ascii=False) + "\n"
+                )
                 have += len(s)
                 new += 1
             f.flush()

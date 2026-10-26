@@ -115,19 +115,23 @@ training run is invalid.
 
 ### 3.3 Licensing and usage constraints
 
-Source of record for data licensing: `docs/worklog/0.5.md`. Model licensing is not recorded there yet.
+Source of record for data licensing: `docs/worklog/0.5.md`. Model licensing is recorded there too (2026-10-25 entry).
 The design must respect these:
 
 - **SADA** (official Kaggle release `sdaiancai/sada2022`, version 23) is CC BY-NC-SA 4.0. Use is
   non-commercial. Any subset or label set we redistribute stays under the same license with attribution.
-- **ElevenLabs audio (1.2)** is not cleared for training (2.3) or redistribution unless ElevenLabs gives
-  written permission. 2.3 therefore needs a fallback synthetic source (decision 9). The set stays private.
+- **ElevenLabs audio (1.2)**: on 2026-10-26 the team decided to use it for training (2.3). The voice
+  belongs to a consenting friend, the use is non-commercial, and the team is not a government entity.
+  ElevenLabs has not given written permission, and section 12 of its Prohibited Use Policy bars
+  training on Output unless its terms permit it, so the team accepts that risk. If ElevenLabs refuses,
+  the audio comes out of 2.3 and the fallback source of decision 9 applies. The set stays private and
+  is never redistributed. See the 2026-10-26 entry in `docs/worklog/0.5.md`.
 - **Claude-written text (1.2)**: which terms apply depends on the product used. Whether a Najdi TTS model
   "competes" with the provider is a team judgment, not decided here.
-- **Model weights look non-commercial** (F5-TTS from its GitHub README, XTTS from a third-party model
-  card; neither is recorded in 0.5 yet): F5-TTS code is MIT but its pretrained weights are CC-BY-NC;
-  XTTS uses the Coqui Public Model License, which is non-commercial; CosyVoice is not checked. 0.5
-  verifies and records these before 2.1. Any released fine-tuned model and the demo stay non-commercial.
+- **Model weights**: F5-TTS code is MIT but its pretrained weights are CC-BY-NC (GitHub README); XTTS
+  uses the Coqui Public Model License, which is non-commercial (license text read through a mirror);
+  CosyVoice 3 and CosyVoice-300M-Instruct are Apache-2.0 on their model cards (code and CosyVoice 2 not
+  checked). Any released fine-tuned model and the demo stay non-commercial.
 - **Voices of real people**: SADA clips come from TV speakers. We do not clone a real SADA speaker and
   present the result as that person (2.4 reference prompts, demo 4.1). A cloned synthetic voice needs the
   speaker's written consent, kept privately and linked in the worklog.
@@ -227,7 +231,7 @@ paper (4.3).
 
 | # | Decision | Decided in | Notes |
 |---|---|---|---|
-| 1 | Base model: F5-TTS, XTTS or CosyVoice | 2.1 | Inputs: 3.1 scores, 0.5 license, GPU budget. F5-TTS and XTTS weights look non-commercial (first check, not yet in 0.5); CosyVoice not checked. |
+| 1 | Base model: F5-TTS, XTTS or CosyVoice | 2.1 | Inputs: 3.1 scores, 0.5 license, GPU budget. F5-TTS weights are CC-BY-NC and XTTS is non-commercial (Coqui Public Model License); CosyVoice 3 model cards say Apache-2.0; Habibi's Saudi checkpoint is CC-BY-NC-SA 4.0 (see 0.5, 2026-10-25 entry). |
 | 2 | Conditioning mechanism for 2.5 | 2.5, after 2.1 | Depends on what the chosen model supports |
 | 3 | Speaker-disjoint test set | 0.3 / 0.4 | Proposed here, to prevent speaker leakage. Needs reliable speaker IDs (decision 10) |
 | 4 | Synthetic data recipe (which TTS, which text, how many speakers) | 1.2 / 1.5 | Settled in 1.2: ElevenLabs audio, Claude-written text, one cloned voice (28.7 h). The speaker mismatch (8) and the license limits (9) remain open |
@@ -235,7 +239,7 @@ paper (4.3).
 | 6 | Storage location for audio and checkpoints | PM | Private Hugging Face Hub in practice (used by 1.2). Links go in worklogs. |
 | 7 | How 1.2 and 1.5 split synthetic data generation, and what the 1.5 outputs train | 1.2 / 1.5 (Naif, Meshal) | The 1.2 worklog asks for this to be agreed |
 | 8 | RQ2 speaker confound: single-speaker synthetic versus multi-speaker SADA | PM / Mohammed Alasiri | Options in section 5. Decide before 2.2 and 2.3 start |
-| 9 | ElevenLabs permission, and a fallback synthetic source for 2.3 | 0.5 / 1.2 | 1.2 audio is not cleared for training without written permission |
+| 9 | ElevenLabs permission request, and a fallback synthetic source for 2.3 if it is refused | 0.5 / 1.2 | Decided 2026-10-26: use the 1.2 audio for 2.3 without written permission; fallback if ElevenLabs refuses |
 | 10 | Speaker IDs in SADA, or split by show or episode | 1.1 / 0.4 | Needed for the speaker-disjoint test set |
 
 ## 9. Proposed repository layout

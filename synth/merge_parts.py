@@ -16,13 +16,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from voices import ROOT  # noqa: E402
 
-NORM = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "،": " ", "؟": " ", "؛": " ", ".": " ", "!": " "})
+NORM = str.maketrans(
+    {"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "،": " ", "؟": " ", "؛": " ", ".": " ", "!": " "}
+)
 BAD = re.compile(r"[A-Za-z0-9٠-٩ً-ْ]")  # Latin, digits, Arabic digits, tashkeel
 
 
 def shingles(text):
     w = text.translate(NORM).split()
-    return {" ".join(w[i:i + 3]) for i in range(max(1, len(w) - 2))}
+    return {" ".join(w[i : i + 3]) for i in range(max(1, len(w) - 2))}
 
 
 class NearDup:

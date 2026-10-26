@@ -12,9 +12,9 @@ outputs/synthetic/manifest.jsonl in the docs/architecture.md manifest format.
 """
 
 import argparse
+import functools
 import json
 import sys
-import functools
 import threading
 import time
 import urllib.error
@@ -59,7 +59,7 @@ def tts(key, voice_id, text, model, seed):
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt == 5:
                 raise
-        time.sleep(2 ** attempt * 2)  # 2, 4, 8, 16, 32 s
+        time.sleep(2**attempt * 2)  # 2, 4, 8, 16, 32 s
 
 
 def main():
@@ -108,10 +108,19 @@ def main():
             w.setframerate(RATE)
             w.writeframes(pcm)
         return {
-            "id": s["id"], "audio_path": f"wavs/{path.name}", "text": s["text"], "text_norm": None,
-            "speaker_id": v, "source": "synthetic", "duration_s": round(len(pcm) / 2 / RATE, 2),
-            "emotion": None, "emotion_src": None, "split": "train",
-            "tts_model": args.model, "topic": s.get("topic"), "phonemes": s.get("phonemes"),
+            "id": s["id"],
+            "audio_path": f"wavs/{path.name}",
+            "text": s["text"],
+            "text_norm": None,
+            "speaker_id": v,
+            "source": "synthetic",
+            "duration_s": round(len(pcm) / 2 / RATE, 2),
+            "emotion": None,
+            "emotion_src": None,
+            "split": "train",
+            "tts_model": args.model,
+            "topic": s.get("topic"),
+            "phonemes": s.get("phonemes"),
         }
 
     total, fails = 0.0, 0
