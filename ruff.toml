@@ -1,6 +1,6 @@
 # Lint + format settings for the whole repo (task 0.0); used by .pre-commit-config.yaml.
 line-length = 120
-target-version = "py310"  # the oldest venv in use (CosyVoice needs Python 3.10)
+target-version = "py39"  # oldest interpreter in use: the macOS system python3 (3.9) runs stdlib-only scripts
 extend-exclude = ["outputs", ".venv*", "**/.venv"]
 
 [lint]

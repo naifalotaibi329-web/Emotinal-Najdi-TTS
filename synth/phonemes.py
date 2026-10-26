@@ -41,7 +41,7 @@ def report(rows, minimum):
     for r in rows:
         seq, b = parse(r.get("phonemes", ""))
         uni.update(seq)
-        di.update(zip(seq, seq[1:], strict=False))  # neighbouring pairs
+        di.update(zip(seq, seq[1:]))  # neighbouring pairs
         bad.update(b)
     print(f"{len(rows):,} sentences, {sum(uni.values()):,} phonemes, {len(di):,} distinct diphones")
     for group, items in (("consonants", CONSONANTS), ("vowels", VOWELS)):
