@@ -21,4 +21,21 @@ if git diff --cached -U0 | grep -Eq '^\+.*(hf_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20
   fail=1
 fi
 
+# Lint and spacing (.pre-commit-config.yaml: ruff lint + format, whitespace) on the staged files.
+# Called from here because core.hooksPath stops `pre-commit install` from adding its own hook.
+if [ -f .pre-commit-config.yaml ]; then
+  if command -v pre-commit >/dev/null 2>&1; then pc="pre-commit"
+  elif command -v uvx >/dev/null 2>&1; then pc="uvx pre-commit"
+  else pc=""; fi
+  if [ -n "$pc" ]; then
+    $pc run --hook-stage pre-commit || {
+      echo "✖ Lint/spacing: files were fixed or need a fix. Review the changes, git add them, and commit again." >&2
+      fail=1; }
+  else
+    echo "✖ pre-commit is not installed, so the lint/spacing checks cannot run (they are required, to keep" >&2
+    echo "  the code consistent for everyone). Run: bash .agents/skills/najdi-commit/scripts/install-hooks.sh" >&2
+    fail=1
+  fi
+fi
+
 [ $fail -eq 0 ] || { echo "Commit blocked. (Bypass only if you are sure: git commit --no-verify)" >&2; exit 1; }

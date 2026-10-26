@@ -9,10 +9,16 @@ MSc AI project, Group 3.
 ```bash
 git clone https://github.com/naifalotaibi329-web/Emotinal-Najdi-TTS.git
 cd Emotinal-Najdi-TTS
-bash .agents/skills/najdi-commit/scripts/install-hooks.sh
+bash .agents/skills/najdi-commit/scripts/install-hooks.sh   # hooks + lint/spacing checks (installs pre-commit)
 git config user.name  "Your Name"
 git config user.email "you@example.com"   # the email on your GitHub account
 ```
+
+Every commit runs the checks in `.pre-commit-config.yaml` on the staged files (required; the
+`najdi-commit` skill runs them before committing): ruff lint and format
+(settings in `ruff.toml`, 120 columns) and whitespace / end-of-file / JSON / YAML checks. If a check fixes
+a file, the commit stops: review the change, `git add` it, and commit again. Run them on everything with
+`pre-commit run --all-files`. Hand-laid tables can be kept with `# fmt: off` / `# fmt: on`.
 
 ## How we work (with any AI coding agent)
 

@@ -25,6 +25,9 @@ SKILL.md file and follow it step by step**; paths inside a skill are relative to
    `.agents/skills/najdi-commit/references/project-goals.md`; flag anything out of scope or belonging
    to another member's task before doing it.
 4. **Never commit** datasets, audio, model checkpoints, or secrets. Link them in the worklog instead.
-5. **Git hooks** in `.agents/skills/najdi-commit/hooks/` enforce rules 2 and 4 for everyone,
-   whichever agent (or none) made the commit. Setup once per clone:
+5. **Git hooks** in `.agents/skills/najdi-commit/hooks/` enforce rules 2, 4 and 6 for everyone,
+   whichever agent (or none) made the commit. Setup once per clone (also installs `pre-commit`):
    `bash .agents/skills/najdi-commit/scripts/install-hooks.sh`.
+6. **One code style:** every commit must pass `.pre-commit-config.yaml` (ruff lint + format with
+   `ruff.toml`, whitespace checks). Write code in that style, fix findings instead of silencing them,
+   and never skip the checks with `--no-verify`.

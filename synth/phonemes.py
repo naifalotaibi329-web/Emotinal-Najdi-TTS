@@ -14,10 +14,13 @@ import json
 import sys
 from collections import Counter
 
+# hand-laid table: keep the formatter from putting one item per line
+# fmt: off
 CONSONANTS = [
     "ʔ", "b", "t", "θ", "dʒ", "ħ", "x", "d", "ð", "r", "z", "s", "ʃ", "sˤ", "ðˤ", "tˤ",
     "ʕ", "ɣ", "f", "q", "g", "k", "tʃ", "l", "m", "n", "h", "w", "j",
 ]
+# fmt: on
 # Najdi notes: ق is usually g (q in formal/religious words); ض and ظ merge to ðˤ;
 # ك can be tʃ next to front vowels for some speakers; ay/aw become eː/oː.
 VOWELS = ["a", "i", "u", "aː", "iː", "uː", "eː", "oː"]
@@ -38,7 +41,7 @@ def report(rows, minimum):
     for r in rows:
         seq, b = parse(r.get("phonemes", ""))
         uni.update(seq)
-        di.update(zip(seq, seq[1:]))
+        di.update(zip(seq, seq[1:]))  # neighbouring pairs
         bad.update(b)
     print(f"{len(rows):,} sentences, {sum(uni.values()):,} phonemes, {len(di):,} distinct diphones")
     for group, items in (("consonants", CONSONANTS), ("vowels", VOWELS)):

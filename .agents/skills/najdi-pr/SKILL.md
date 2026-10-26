@@ -39,7 +39,10 @@ If a login above is wrong, or a member's login becomes known, update this table 
    with `[<task-id>]` (`[0.0]` is fine on any branch for housekeeping).
 5. `docs/worklog/<task-id>.md` exists. Its **Status** should be `Done` for a finished task. If the
    member is opening the PR early (draft, or asking for feedback), use `--draft` and say so.
-6. Check for an existing PR: `gh pr list --head <branch> --state open`. If one exists, do not open
+6. The whole branch passes the lint/spacing checks:
+   `pre-commit run --from-ref origin/main --to-ref HEAD`. If files change, commit the fixes with
+   `najdi-commit` (type `chore`) before opening the PR.
+7. Check for an existing PR: `gh pr list --head <branch> --state open`. If one exists, do not open
    a second one: update it (`gh pr edit`) and add the reviewer if missing.
 
 Stop and tell the member if any check fails; do not open the PR with data, audio, checkpoints or
