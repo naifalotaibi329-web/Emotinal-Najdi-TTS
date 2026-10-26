@@ -91,12 +91,48 @@ async function verdict(i, v) {
 let stream, recorder, recordingKey;
 
 async function getMic() {
-  if (stream) return stream;
+  if (stream && stream.active) return stream;
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    throw Object.assign(new Error("this browser cannot record; use Chrome"), { name: "Unsupported" });
+  }
   stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
   $("#mic-status").textContent = "Microphone: ready";
   return stream;
+}
+
+function micHelp(err) {
+  if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+    return "Microphone blocked. In Chrome: click the icon left of the address, set Microphone to Allow, reload. " +
+      "On the Mac also check System Settings → Privacy & Security → Microphone → Google Chrome is on " +
+      "(then quit and reopen Chrome).";
+  }
+  if (err.name === "NotFoundError") return "No microphone found. Plug one in or pick one in System Settings → Sound → Input.";
+  if (err.name === "NotReadableError") return "The microphone is busy in another app (Zoom, Teams…). Close it and try again.";
+  return `${err.name || "Error"}: ${err.message}`;
+}
+
+function setStatus(take, text, cls = "") {
+  const st = $(".status", take);
+  st.textContent = text;
+  st.className = "status" + (cls ? ` ${cls}` : "");
+}
+
+// live input level while recording, so a silent microphone is obvious
+function meter(take) {
+  const ctx = new AudioContext(), an = ctx.createAnalyser();
+  ctx.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  let peak = 0;
+  const tick = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    const lvl = Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length);
+    peak = Math.max(peak, lvl);
+    const bars = Math.min(10, Math.round(lvl * 60));
+    setStatus(take, "recording  " + "▮".repeat(bars) + "▯".repeat(10 - bars), "rec-live");
+  }, 120);
+  return () => { clearInterval(tick); ctx.close(); return peak; };
 }
 
 // decoded audio -> 16 kHz mono 16-bit WAV (what the scorer reads)
@@ -127,32 +163,43 @@ async function toggleRecord(key, btn) {
     recorder.stop();
     if (same) return;
   }
+  const take = btn.closest(".take");
   try {
     await getMic();
-  } catch (e) {
-    $("#mic-status").textContent = "Microphone blocked: allow it in the browser's address bar, then try again.";
+  } catch (err) {
+    console.error(err);
+    setStatus(take, micHelp(err), "err");
+    $("#mic-status").textContent = "Microphone: " + micHelp(err);
     return;
   }
   const chunks = [];
   recorder = new MediaRecorder(stream);
   recordingKey = key;
-  recorder.ondataavailable = e => chunks.push(e.data);
+  const stopMeter = meter(take);
+  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
   recorder.onstop = async () => {
+    const peak = stopMeter();
     btn.classList.remove("recording");
     btn.textContent = "● Re-record";
-    const { wav, seconds } = await toWav16k(new Blob(chunks, { type: recorder.mimeType }));
-    if (seconds < 0.8) { toast("Too short, try again"); return; }
-    await api(`/api/record/${key}`, wav, true);
-    if (!data.recorded.includes(key)) data.recorded.push(key);
-    const take = btn.closest(".take");
-    $("audio", take).src = `/native/${key}.wav?t=${Date.now()}`;
-    $("audio", take).hidden = false;
-    $(".status", take).textContent = `saved · ${seconds.toFixed(1)} s`;
-    $(".status", take).className = "status ok";
-    updateCounts();
-    toast(`Saved ${key}.wav`);
+    try {
+      setStatus(take, "saving…");
+      if (!chunks.length) throw new Error("the browser returned no audio");
+      const { wav, seconds } = await toWav16k(new Blob(chunks, { type: recorder.mimeType }));
+      if (seconds < 0.8) { setStatus(take, "Too short, record again", "err"); return; }
+      if (peak < 0.003) { setStatus(take, "Silent: the microphone gave no sound. Check the input device.", "err"); return; }
+      await api(`/api/record/${key}`, wav, true);
+      if (!data.recorded.includes(key)) data.recorded.push(key);
+      $("audio", take).src = `/native/${key}.wav?t=${Date.now()}`;
+      $("audio", take).hidden = false;
+      setStatus(take, `saved · ${seconds.toFixed(1)} s`, "ok");
+      updateCounts();
+      toast(`Saved ${key}.wav`);
+    } catch (err) {
+      console.error(err);
+      setStatus(take, `Not saved: ${err.message}. Is server.py still running?`, "err");
+    }
   };
-  recorder.start();
+  recorder.start(250);  // timeslice: data arrives in chunks, not only at stop
   btn.classList.add("recording");
   btn.textContent = "■ Stop";
 }

@@ -50,6 +50,12 @@ is small, and cannot be rerun for every checkpoint or for the 2.1 model choice.
   forced choice (Najdi vs MSA pronunciation) instead of free decoding. Pretrained XTTS: ق→g in 9% of
   slots, ك→ts 0%, diphthongs 71%, controls 88–94%. Needs a native text check and native recordings
   (`eval/calibrate_markers.py kit`) before 0.4 adds it as a text-only split.
+- **Update (2026-10-26, native checks by Naif):** all 80 sentences judged natural Najdi. Native
+  calibration (20 sentences read in Najdi and in MSA): the recognizer separates **ق→g perfectly** (Najdi
+  readings 0.94, MSA 0.00, AUC 1.00) but not ك→ts (never heard, AUC 0.74), diphthongs (1.00 vs 0.88,
+  AUC 0.66) or gahawa (6 slots, AUC 0.56). B's reported score is therefore **ق→g only**; the others need
+  a better recognizer or the listening test. Listening check of A: P(dialect) vs Naif's labels AUC 0.85
+  (groundtruth all dialect, XTTS all MSA, F5-TTS all unclear).
 
 ### Validation (what makes it citable)
 - Correlate A and B with the 3.6 listening-test Najdi-ness ratings per system (and per clip if

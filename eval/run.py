@@ -142,7 +142,9 @@ METRICS = [  # summary key, per-item numerator field, denominator field (None = 
 ]
 
 
-MARKER_MAIN = ("QAF", "KAF", "DIPH", "GAHAWA")  # features where Najdi differs from MSA (eval/markers.py)
+# pooled "Najdi markers" score: only features the native calibration validated (calibrate_markers.py native:
+# ق→g separated Najdi from MSA readings with AUC 1.00; diphthongs 0.66, ك→ts 0.74 and gahawa 0.56 did not)
+MARKER_MAIN = ("QAF",)
 MARKER_COLS = ("QAF", "KAF", "DIPH", "GAHAWA", "THETA", "DHAL", "JIM")
 MARKER_MAX_CER = 0.3  # clips above this per-item CER are left out of the marker shares
 
@@ -272,7 +274,9 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
                      + " | ".join(cell(s, k, nd) for k, _, nd in cols) + f" | {fmt(s.get('rtf'), 2)} |")
     if any("najdi_markers" in s for s in summary):
         lines += ["", "## Najdi markers: share of tagged slots realised the Najdi way", "",
-                  "Main features (Najdi differs from MSA): ق→g, ك→ts/tʃ, ay/aw→eː/oː, gahawa vowel. "
+                  "Validated on native Najdi vs MSA readings: ق→g (QAF; the pooled Najdi markers score). "
+                  "Not validated (the recognizer does not separate them): ك→ts/tʃ (KAF), ay/aw→eː/oː (DIPH), "
+                  "gahawa vowel (GAHAWA); diagnostics only. "
                   "Controls (Najdi keeps the MSA sound; Hijazi or Khaliji would not): θ, ð, dʒ. "
                   f"Only clips with CER/item ≤ {MARKER_MAX_CER} count; n = slots counted.", "",
                   "| System | Clips counted | " + " | ".join(MARKER_COLS) + " |", "|---|---|" + "---|" * len(MARKER_COLS)]
@@ -296,8 +300,8 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
               "Speaker sim compares each output with its reference clip. "
               "P(dialect) is the probability of spoken dialect rather than MSA; it does not tell Najdi from other dialects, "
               "and unintelligible speech also scores as dialect, so read it together with CER. "
-              "Najdi markers is the share of tagged slots (main features) where the phoneme recognizer prefers the "
-              "Najdi pronunciation over the MSA one (eval/markers.py). "
+              "Najdi markers is the share of tagged ق slots where the phoneme recognizer prefers the Najdi "
+              "pronunciation (g) over the MSA one (q) (eval/markers.py); the other features did not pass native calibration. "
               "CIs cover test-item sampling only, not seeds or listeners.", ""]
     (run_dir / "results.md").write_text("\n".join(lines))
     print("\n".join(lines))

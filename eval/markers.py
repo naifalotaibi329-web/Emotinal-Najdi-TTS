@@ -9,8 +9,10 @@ of the transcript affect both sides equally, so they mostly cancel.
 Phoneme strings follow the 1.2 format (space-separated IPA, "|" between words). A slot is
   {FEATURE:najdi/other}   variants as phonemes joined by "+", "-" for nothing, "," between alternatives
   {QAF:g/q}  {KAF:ts,tʃ/k}  {DIPH:eː/a+j}  {CLUSTER:-/i}  {GAHAWA:a/-}  {THETA:θ/t}  {JIM:dʒ/j}
-Main features (Najdi differs from MSA): QAF, KAF, DIPH, CLUSTER, GAHAWA. Controls (Najdi = MSA, other
-dialects differ): THETA, DHAL (ð/d, Hijazi), JIM (dʒ/j, Khaliji).
+Features where Najdi differs from MSA: QAF, KAF, DIPH, GAHAWA. Controls (Najdi = MSA, other dialects
+differ): THETA, DHAL (ð/d, Hijazi), JIM (dʒ/j, Khaliji). Native calibration (20 sentences read in Najdi
+and in MSA by one native speaker, eval/calibrate_markers.py native) validated only QAF (AUC 1.00); this
+recognizer does not separate KAF (it never hears ts/tʃ), DIPH or GAHAWA, so those are diagnostics only.
 
   from markers import MarkerScorer
   MarkerScorer().score(audio_16k, "ʔ a b uː j | {QAF:g/q} aː l")   # [{"feature": "QAF", "llr": 3.1, ...}]
@@ -24,7 +26,7 @@ import numpy as np
 SR = 16000
 MODEL = "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
 SLOT = re.compile(r"\{([A-Z_]+):([^/{}]+)/([^/{}]+)\}")
-MAIN = ("QAF", "KAF", "DIPH", "CLUSTER", "GAHAWA")
+MAIN = ("QAF", "KAF", "DIPH", "GAHAWA")
 CONTROLS = ("THETA", "DHAL", "JIM")
 # 1.2 phonemes -> recognizer symbols (no emphatic s/t/dh in its vocab; emphatics are not markers here)
 TO_VOCAB = {"g": "ɡ", "sˤ": "s", "tˤ": "t", "ðˤ": "ð"}
@@ -49,7 +51,8 @@ def expand(tokens, slots, choice):
     """Phoneme list with every slot at its first Najdi variant, except choice = {slot index: variant}."""
     out = []
     for t in tokens:
-        out += (choice.get(t) or slots[t]["najdi"][0]) if isinstance(t, int) else [t]
+        # "in", not "or": an empty variant ("-") is a real choice, not a missing one
+        out += (choice[t] if t in choice else slots[t]["najdi"][0]) if isinstance(t, int) else [t]
     return out
 
 
