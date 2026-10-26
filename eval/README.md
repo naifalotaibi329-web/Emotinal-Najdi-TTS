@@ -7,7 +7,7 @@ per item (docs/architecture.md, sections 4 and 7). Used to compare the pretraine
 ## Setup
 
 ```bash
-# scoring environment (UTMOS, Whisper, WavLM)
+# scoring environment (UTMOS, Cohere Transcribe Arabic, ECAPA)
 uv venv eval/.venv --python 3.11
 uv pip install --python eval/.venv/bin/python -r eval/requirements.txt
 
@@ -64,7 +64,7 @@ To score a fine-tuned checkpoint, add a system with the same adapter and `ckpt_f
 | Metric | How | Notes |
 |---|---|---|
 | UTMOS | UTMOS22 strong (SpeechMOS) | English-trained: secondary only |
-| CER / WER | STT transcript vs target text, after a light Arabic normalizer (diacritics, alef/ya/ta-marbuta forms, punctuation) | Whisper is a placeholder until 3.2 selects the STT model; corpus-level |
+| CER / WER | STT transcript vs target text, after a light Arabic normalizer (diacritics, alef/ya/ta-marbuta forms, punctuation) | STT: **Cohere Transcribe Arabic** (`CohereLabs/cohere-transcribe-arabic-07-2026`, gated: accept its terms on Hugging Face), chosen by Naif for the project; corpus-level. It sometimes writes dialect in MSA spelling and digits for number words |
 | CER/item ≤1 | mean per-item CER, each item capped at 1 | an STT hallucination loop can push one item far above 1 |
 | Speaker sim | cosine of ECAPA-TDNN embeddings (SpeechBrain, VoxCeleb), output vs reference clip | measures voice timbre, not language; `eval/calibrate_speaker_sim.py` checks a backend separates voices (ECAPA: AUC 0.988, EER 4.8%) |
 | RTF | synthesis seconds / audio seconds, model loading excluded | for the 2.1 GPU budget |
