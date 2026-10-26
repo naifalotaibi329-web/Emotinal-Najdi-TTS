@@ -10,13 +10,19 @@ Then copy heldout/ to the machine that evaluates (outputs/heldout/) and record t
 What the set is (docs/evaluation-plan.md, docs/architecture.md section 3.1):
 - Real Najdi speech: SADA segments labelled SpeakerDialect=Najdi, Clean audio, one speaker, 3-12 s,
   with a hand transcript (GroundTruthText as `text`, ProcessedText kept as `text_processed`).
-- Held out by TV show: HELDOUT_SHOWS are whole shows, so no speaker of the test set appears in training
-  (SADA speaker IDs are only unique within an episode file, so a speaker-level split is not possible).
-  They are the shows the 3.1 dialect classifier was tested on, so it never trained on them either.
+- Held out by TV show, chosen by design (HELDOUT_SHOWS): everyday-conversation genres only (drama,
+  family/comedy, social/majlis), shows with female speakers, and not the largest training shows, so 1.1
+  keeps most of SADA's Najdi hours. Left out on purpose: kids' shows, game shows (host style), history
+  drama (older register), documentaries, awareness and cooking programmes. Every SADA name variant of a
+  show is held out (SADA spells some shows two ways). SADA speaker IDs are only unique within an episode
+  file, so a speaker-level split is not possible; whole shows are held out instead.
   exclusion.json lists the shows, speakers and segment IDs that 1.1 and every training manifest exclude.
-- At most PER_SPEAKER items per speaker; every eligible female segment is kept (the shows are ~85% male).
-- Each item has one fixed voice reference: another Clean segment of the same speaker in the same episode
-  (refs.jsonl, the eval pipeline's reference format). Items without one are dropped.
+- Equal quota per show (TARGET items / number of shows), at most PER_SPEAKER items per speaker, and
+  speakers taken alternately female / male within each show, so no show or gender dominates.
+- Each item has one fixed voice reference: another Clean segment of the same speaker in the same episode,
+  REF_MIN_S-REF_MAX_S long (refs.jsonl, the eval pipeline's reference format). Items without one are dropped.
+- A native speaker then reviews every item (keep / drop: not Najdi speech, poetry, music, wrong
+  transcript); drops go in DROPPED with a reason, and the set is frozen after that.
 - emotion / emotion_src are null: SADA has no emotion labels; manual labels are a later 0.4 step.
   text_norm is null until the 1.6 normalizer exists.
 Source of record: Kaggle sdaiancai/sada2022 v23, CC BY-NC-SA 4.0.
@@ -38,14 +44,28 @@ from pathlib import Path
 
 URL = "https://www.kaggle.com/api/v1/datasets/download/sdaiancai/sada2022/"
 CSVS = ("train.csv", "valid.csv", "test.csv")
-# the 3.1 dialect classifier's test shows (najdi-classifier/sada_fetch.py, seed 7): 8.1 h of Najdi
-HELDOUT_SHOWS = (
-    "حكايات بابا فرحان", "العبقري الصغير", "قلوب من ورق", "برنامج اخر الأسبوع", "حالتنا حالة",
-    "الف ميل", "شباب البومب", "عودة عصويد", "جد x مسافات إنسانية",
-)  # fmt: skip
+# show: (genre, every SADA spelling of its name)
+HELDOUT_SHOWS = {
+    "دمعة عمر": ("drama", ("دمعة عمر",)),
+    "غلطة نوف": ("drama", ("غلطة نوف",)),
+    "طعم الأيام": ("drama", ("طعم الأيام",)),
+    "قلوب من ورق": ("drama", ("قلوب من ورق",)),
+    "عيادة سكنية": ("drama", ("عيادة سكنية",)),
+    "عائلة أبو رويشد": ("comedy", ("عائلة أبو رويشد",)),
+    "عائلة الدكتور سعود": ("comedy", ("عائلة الدكتور سعود",)),
+    "شير شات": ("comedy", ("شير شات", "شير شاتشير شات")),
+    "اخواني اخواتي": ("comedy", ("اخواني اخواتي",)),
+    "حالتنا حالة": ("comedy", ("حالتنا حالة",)),
+    "الناس للناس": ("social", ("الناس للناس",)),
+    "حديث المجالس": ("social", ("حديث المجالس", "حديث المجالس بمناسبة مرور")),
+    "برنامج اخر الأسبوع": ("social", ("برنامج اخر الأسبوع",)),
+}
+ALIAS = {a: show for show, (_, names) in HELDOUT_SHOWS.items() for a in names}
+TARGET = 240  # before the native review drops items
 MIN_S, MAX_S = 3.0, 12.0  # test items: long enough to judge, short enough for every TTS
-REF_MIN_S, REF_MAX_S = 3.0, 12.0
+REF_MIN_S, REF_MAX_S = 6.0, 15.0  # voice references: long enough for zero-shot cloning
 PER_SPEAKER = 4
+DROPPED = {}  # sada segment id -> reason, from the native review (filled before freezing)
 SEED = 4
 
 
@@ -97,33 +117,46 @@ def clean(r, lo, hi):
     )
 
 
+def interleave(speakers, by_speaker):
+    """Speakers ordered female, male, female, ... (each group shuffled by the caller)."""
+    f = [k for k in speakers if by_speaker[k][0]["SpeakerGender"] == "Female"]
+    m = [k for k in speakers if by_speaker[k][0]["SpeakerGender"] != "Female"]
+    out = []
+    for i in range(max(len(f), len(m))):
+        out += f[i : i + 1] + m[i : i + 1]
+    return out
+
+
 def cmd_select(root, args):
     rng = random.Random(SEED)
-    shows = set(HELDOUT_SHOWS)
-    all_rows = [r for r in rows(root) if r["ShowName"] in shows]
-    missing = shows - {r["ShowName"] for r in all_rows}
+    all_rows = [r for r in rows(root) if r["ShowName"] in ALIAS]
+    missing = set(HELDOUT_SHOWS) - {ALIAS[r["ShowName"]] for r in all_rows}
     if missing:
         raise SystemExit(f"shows not found in the SADA metadata: {sorted(missing)}")
-    by_speaker = defaultdict(list)
+    by_speaker, per_show = defaultdict(list), defaultdict(list)
     for r in all_rows:
-        if clean(r, min(MIN_S, REF_MIN_S), max(MAX_S, REF_MAX_S)):
+        if clean(r, MIN_S, REF_MAX_S) and r["SegmentID"] not in DROPPED:
             by_speaker[r["_speaker"]].append(r)
-    items = []
     for spk in sorted(by_speaker):
-        segs = sorted(by_speaker[spk], key=lambda r: r["SegmentID"])
-        if len(segs) < 2:  # needs a second clip of the same speaker as its reference
-            continue
-        rng.shuffle(segs)
-        cands = [r for r in segs if MIN_S <= r["_len"] <= MAX_S]
-        female = cands and cands[0]["SpeakerGender"] == "Female"
-        chosen = cands if female else cands[: args.per_speaker]
-        refs = [r for r in segs if r not in chosen and REF_MIN_S <= r["_len"] <= REF_MAX_S]
-        if not refs:  # keep one candidate back as the reference
-            if len(chosen) < 2:
+        per_show[ALIAS[by_speaker[spk][0]["ShowName"]]].append(spk)
+    quota = -(-args.target // len(HELDOUT_SHOWS))
+    items = []
+    for show in HELDOUT_SHOWS:
+        speakers = per_show.get(show, [])
+        rng.shuffle(speakers)
+        taken = []
+        for spk in interleave(speakers, by_speaker):
+            segs = sorted(by_speaker[spk], key=lambda r: r["SegmentID"])
+            rng.shuffle(segs)
+            refs = [r for r in segs if REF_MIN_S <= r["_len"] <= REF_MAX_S]
+            if not refs:
                 continue
-            refs = [chosen.pop()]
-        ref = max(refs, key=lambda r: min(r["_len"], 8.0))  # prefer a reference of ~8 s or more
-        items += [(r, ref) for r in chosen]
+            ref = refs[0]
+            cands = [r for r in segs if r is not ref and MIN_S <= r["_len"] <= MAX_S][: args.per_speaker]
+            taken += [(r, ref) for r in cands[: quota - len(taken)]]
+            if len(taken) >= quota:
+                break
+        items += taken
     out = [
         {
             "id": f"sada_{r['SegmentID']}",
@@ -136,7 +169,8 @@ def cmd_select(root, args):
             "speaker_id": f"sada:{r['_speaker']}",
             "gender": r["SpeakerGender"],
             "age": r["SpeakerAge"].split(" -- ")[0],
-            "show": r["ShowName"],
+            "show": ALIAS[r["ShowName"]],
+            "genre": HELDOUT_SHOWS[ALIAS[r["ShowName"]]][0],
             "category": r["Category"],
             "sada_csv": r["_csv"],
             "ref_segment": ref["SegmentID"],
@@ -153,7 +187,7 @@ def cmd_select(root, args):
             f.write(json.dumps(o, ensure_ascii=False) + "\n")
     # everything 1.1 must exclude: whole shows, plus their speakers and segments as a code-level check
     excl = {
-        "shows": sorted(shows),
+        "shows": sorted(ALIAS),
         "speakers": sorted({r["_speaker"] for r in all_rows}),
         "segments": sorted({r["SegmentID"] for r in all_rows}),
         "note": "Task 0.4 held-out shows: exclude every SADA segment of these shows from training.",
@@ -164,6 +198,7 @@ def cmd_select(root, args):
           f"{len({o['show'] for o in out})} shows, {len({o['file'] for o in out} | {o['ref_file'] for o in out})} episode files")  # fmt: skip
     print("gender:", dict(Counter(o["gender"] for o in out)), "| age:", dict(Counter(o["age"] for o in out)))
     print("per show:", dict(Counter(o["show"] for o in out).most_common()))
+    print("per genre:", dict(Counter(o["genre"] for o in out)))
     print(f"excluded from training: {len(excl['shows'])} shows, {len(excl['speakers'])} speakers, "
           f"{len(excl['segments'])} segments")  # fmt: skip
 
@@ -217,7 +252,7 @@ def cmd_cut(root, args):
             "id": o["id"], "audio_path": f"clips/{o['segment']}.wav", "text": o["text"], "text_norm": None,
             "text_processed": o["text_processed"], "speaker_id": o["speaker_id"], "source": "sada",
             "duration_s": round(o["end"] - o["start"], 3), "emotion": None, "emotion_src": None,
-            "split": "test_heldout", "gender": o["gender"], "age": o["age"], "show": o["show"],
+            "split": "test_heldout", "gender": o["gender"], "age": o["age"], "show": o["show"], "genre": o["genre"],
             "category": o["category"], "sada_segment": o["segment"], "sada_csv": o["sada_csv"],
         })  # fmt: skip
         refs.append({"id": o["id"], "ref_id": f"sada_{o['ref_segment']}", "ref_audio": f"clips/{o['ref_segment']}.wav",
@@ -234,6 +269,7 @@ def main():
     ap.add_argument("command", choices=["select", "audio", "cut"])
     ap.add_argument("--root", default="~/sada")
     ap.add_argument("--per-speaker", type=int, default=PER_SPEAKER)
+    ap.add_argument("--target", type=int, default=TARGET)
     ap.add_argument("--workers", type=int, default=16)
     args = ap.parse_args()
     root = Path(args.root).expanduser()

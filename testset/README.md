@@ -22,17 +22,23 @@ fixed voice reference per item, in the eval pipeline's format), `clips/` (16 kHz
 
 - **Real Najdi speech** from SADA (Kaggle `sdaiancai/sada2022` v23, CC BY-NC-SA 4.0): `SpeakerDialect`
   Najdi, Clean audio, single speaker, 3–12 s, hand transcript (`GroundTruthText` as `text`).
-- **Held out by TV show.** SADA speaker IDs are unique only within an episode file, so a speaker-level
-  split is impossible; whole shows are held out instead (the 9 shows the 3.1 dialect classifier was
-  tested on, 8.1 h of Najdi out of 122 h). 1.1 excludes them entirely: `exclusion.json`.
-- At most 4 items per speaker; every eligible female speaker's clips are kept (the shows are mostly male).
-- **One fixed reference per item:** another Clean clip of the same speaker in the same episode.
-- **Not yet:** emotion labels (SADA has none; manual labels for RQ3 are a later step), `text_norm`
-  (needs the 1.6 normalizer), and the 80 text-only marker sentences (3.1, added when 3.1 merges).
+- **13 held-out TV shows chosen by design** (`HELDOUT_SHOWS`): everyday conversation only (5 drama,
+  5 family/comedy, 3 social/majlis), with female speakers, and not the big training shows (about 15 h of
+  SADA's 122 h of Najdi). Left out on purpose: kids' shows, game shows, history drama, documentaries,
+  awareness and cooking programmes. **Every SADA spelling of a show is held out** (e.g. «شير شات» /
+  «شير شاتشير شات»), so a show cannot reach training under another name.
+- SADA speaker IDs are unique only within an episode file, so the split is by show; 1.1 excludes
+  everything in `exclusion.json`.
+- Equal quota per show (no show above ~8%), ≤ 4 items per speaker, speakers taken alternately female /
+  male; **one fixed reference per item**: another Clean clip of the same speaker and episode, 6–15 s.
+- **Native review** (keep / drop: not Najdi speech, poetry, music, wrong transcript) before freezing;
+  drops go in `DROPPED` with a reason, then the builder is rerun.
+- **Not yet:** emotion labels (SADA has none; part C), `text_norm` (1.6), the 80 text-only marker
+  sentences (part B, on the 3.1 branch).
 
 ## Frozen version
 
 Not frozen yet: Mohammed Alasiri reviews this draft before training starts. When frozen, record here the
 `test.jsonl` sha256 and never change the file; a new version gets a new hash and a worklog entry.
 
-Draft 2026-10-26: `test.jsonl` sha256 `4bf3befcae913795c67e14fa619860e5819e59e87ae673159dd8c5b1fa030e01`.
+Draft 2 (2026-10-26): `test.jsonl` sha256 `c47b9e161315556428cf7aae8a75004325eecb485a03b3ea6a398843a3dbb15b` (245 items, before review).
