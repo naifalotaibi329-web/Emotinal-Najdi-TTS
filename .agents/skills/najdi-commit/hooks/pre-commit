@@ -32,7 +32,9 @@ if [ -f .pre-commit-config.yaml ]; then
       echo "✖ Lint/spacing: files were fixed or need a fix. Review the changes, git add them, and commit again." >&2
       fail=1; }
   else
-    echo "⚠ pre-commit is not installed, so lint/spacing checks were skipped. Install: pip install pre-commit" >&2
+    echo "✖ pre-commit is not installed, so the lint/spacing checks cannot run (they are required, to keep" >&2
+    echo "  the code consistent for everyone). Run: bash .agents/skills/najdi-commit/scripts/install-hooks.sh" >&2
+    fail=1
   fi
 fi
 
