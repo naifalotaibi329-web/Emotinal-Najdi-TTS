@@ -2,10 +2,11 @@
 
   python3 eval/review_app/server.py          # then open http://127.0.0.1:8765
 
-Three tabs, saved as you go (all under outputs/, git-ignored):
+Four tabs, saved as you go (all under outputs/, git-ignored):
   Review  check the 80 marker sentences    -> outputs/eval/markers/review.json
   Record  read the 20-sentence kit twice   -> outputs/eval/markers/native/<id>_{najdi,msa}.wav
   Listen  label the 80 blind smoke clips   -> outputs/eval/smoke/listen_check/labels.csv
+  Test set  keep / drop each 0.4 held-out clip -> outputs/heldout/review.json
 Afterwards:
   eval/.venv/bin/python eval/calibrate_markers.py native --dir outputs/eval/markers/native
   eval/.venv/bin/python eval/listen_check.py score --config eval/configs/smoke.json \
@@ -28,10 +29,21 @@ ROOT = HERE.parents[1]
 MARKERS = ROOT / "outputs" / "eval" / "markers"
 LISTEN = ROOT / "outputs" / "eval" / "smoke" / "listen_check"
 NATIVE = MARKERS / "native"
+HELDOUT = ROOT / "outputs" / "heldout"
+HELDOUT_SCORES = ROOT / "outputs" / "eval" / "heldout" / "groundtruth" / "scores.jsonl"
+HREVIEW = HELDOUT / "review.json"
+DROP_REASONS = (
+    "not Najdi speech (MSA, presenter)",
+    "poetry or recitation",
+    "music or noise",
+    "transcript does not match",
+    "other",
+)
 REVIEW = MARKERS / "review.json"
 LABELS = LISTEN / "labels.csv"
 ID = re.compile(r"^nm_\d{3}$")
 CLIP = re.compile(r"^clip_\d{3}$")
+SEGMENT = re.compile(r"^[A-Za-z0-9_\-]{1,120}$")  # SADA segment ids; no dots or slashes
 FEATURE_NAMES = {
     "QAF": "ق → g",
     "KAF": "ك → ts / tʃ",
@@ -62,6 +74,32 @@ def sentences():
 def kit_ids():
     path = MARKERS / "native_kit.md"
     return re.findall(r"^\| (nm_\d{3}) \|", path.read_text(encoding="utf-8"), re.M) if path.exists() else []
+
+
+def heldout_items():
+    """0.4 draft items with their QA flags (low P(dialect), high CER), flagged first."""
+    scores = {r["id"]: r for r in read_jsonl(HELDOUT_SCORES)}
+    out = []
+    for r in read_jsonl(HELDOUT / "test.jsonl"):
+        s = scores.get(r["id"], {})
+        p, cer = s.get("p_dialect"), s.get("cer")
+        flags = ([f"P(dialect) {p:.2f}"] if p is not None and p < 0.5 else []) + (
+            [f"CER {cer:.2f}"] if cer is not None and cer > 0.3 else []
+        )
+        out.append(
+            {
+                "id": r["id"],
+                "segment": r["sada_segment"],
+                "text": r["text"],
+                "show": r["show"],
+                "genre": r.get("genre"),
+                "gender": r["gender"],
+                "duration_s": r["duration_s"],
+                "flags": flags,
+                "heard": s.get("asr_text") if flags else None,
+            }
+        )
+    return sorted(out, key=lambda x: (not x["flags"], x["id"]))
 
 
 def load_labels():
@@ -103,13 +141,19 @@ class Handler(SimpleHTTPRequestHandler):
                     "recorded": recorded,
                     "labels": load_labels(),
                     "features": FEATURE_NAMES,
+                    "heldout": heldout_items(),
+                    "heldout_review": json.loads(HREVIEW.read_text(encoding="utf-8")) if HREVIEW.exists() else {},
+                    "drop_reasons": DROP_REASONS,
                 }
             )
-        m = re.fullmatch(r"/audio/(clip_\d{3})\.wav", self.path) or re.fullmatch(
-            r"/native/(nm_\d{3}_(?:najdi|msa))\.wav", self.path
+        m = (
+            re.fullmatch(r"/audio/(clip_\d{3})\.wav", self.path)
+            or re.fullmatch(r"/native/(nm_\d{3}_(?:najdi|msa))\.wav", self.path)
+            or re.fullmatch(r"/heldout/([A-Za-z0-9_\-]{1,120})\.wav", self.path)
         )
         if m:
-            path = (LISTEN / "clips" if self.path.startswith("/audio/") else NATIVE) / f"{m.group(1)}.wav"
+            folder = {"/audio/": LISTEN / "clips", "/native/": NATIVE, "/heldout/": HELDOUT / "clips"}
+            path = next(f for k, f in folder.items() if self.path.startswith(k)) / f"{m.group(1)}.wav"
             if not path.exists():
                 return self.send_error(404)
             data = path.read_bytes()
@@ -144,6 +188,17 @@ class Handler(SimpleHTTPRequestHandler):
             (NATIVE / f"{m.group(1)}_{m.group(2)}.wav").write_bytes(data)
             print(f"saved {m.group(1)}_{m.group(2)}.wav", flush=True)
             return self.send_json({"saved": True})
+        if self.path == "/api/heldout":
+            r = json.loads(self.body())
+            if not SEGMENT.match(r.get("segment", "")) or r.get("verdict") not in ("keep", "drop", None):
+                return self.send_json({"error": "bad request"}, 400)
+            review = json.loads(HREVIEW.read_text(encoding="utf-8")) if HREVIEW.exists() else {}
+            if r["verdict"] is None:
+                review.pop(r["segment"], None)
+            else:
+                review[r["segment"]] = {"verdict": r["verdict"], "reason": str(r.get("reason") or "")[:200]}
+            HREVIEW.write_text(json.dumps(review, ensure_ascii=False, indent=1), encoding="utf-8")
+            return self.send_json({"saved": len(review)})
         if self.path == "/api/label":
             r = json.loads(self.body())
             if not CLIP.match(r.get("clip", "")) or r.get("label") not in ("D", "M", "U", None):

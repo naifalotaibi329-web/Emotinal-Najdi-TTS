@@ -89,6 +89,7 @@ main { max-width: 880px; margin: 0 auto; padding: 8px 16px 80px; }
 .ar .w.m { background: var(--mark); }
 .ar .w.m.ctl { background: var(--mark-ctl); }
 .feat { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.flags { color: var(--fix); font-size: 13px; margin-top: 4px; direction: rtl; text-align: right; }
 
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .btn {

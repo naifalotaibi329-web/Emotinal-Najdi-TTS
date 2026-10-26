@@ -16,6 +16,7 @@
     <button role="tab" data-tab="review" aria-selected="true">Review <span class="count" id="c-review"></span></button>
     <button role="tab" data-tab="record">Record <span class="count" id="c-record"></span></button>
     <button role="tab" data-tab="listen">Listen <span class="count" id="c-listen"></span></button>
+    <button role="tab" data-tab="heldout">Test set <span class="count" id="c-heldout"></span></button>
   </nav>
 </header>
 
@@ -54,6 +55,19 @@
       <div class="bar"><div id="p-listen"></div></div>
     </div>
     <ol id="clips" class="cards compact"></ol>
+  </section>
+
+  <section id="tab-heldout" class="tab" hidden>
+    <div class="intro">
+      <h2>4 · Should each clip be in the Najdi test set?</h2>
+      <p>These are real SADA clips for the held-out test set (task 0.4). <b>Keep</b> a clip if it is everyday
+        Najdi speech and the transcript matches what is said. <b>Drop</b> it (with a reason) if it is MSA, a
+        presenter, poetry, music or noise, or the transcript is wrong. Flagged clips (low P(dialect) or high
+        CER) come first, but please check every clip. Shortcuts: <kbd>Space</kbd> play, <kbd>K</kbd> keep,
+        <kbd>1</kbd>–<kbd>5</kbd> drop with that reason, <kbd>↓</kbd>/<kbd>↑</kbd> move.</p>
+      <div class="bar"><div id="p-heldout"></div></div>
+    </div>
+    <ol id="heldout" class="cards"></ol>
   </section>
 
   <section id="done" class="done" hidden>

@@ -4,7 +4,7 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const CONTROLS = new Set(["THETA", "DHAL", "JIM"]);
 let data, tab = "review";
-const current = { review: 0, record: 0, listen: 0 };
+const current = { review: 0, record: 0, listen: 0, heldout: 0 };
 
 async function api(path, body, raw) {
   const res = await fetch(path, {
@@ -253,9 +253,43 @@ async function label(i, v) {
   }
 }
 
+// ---------- 4. Test set (0.4 held-out keep / drop) ----------
+function renderHeldout() {
+  $("#heldout").replaceChildren(...data.heldout.map((h, i) => {
+    const r = data.heldout_review[h.segment] || {};
+    const audio = el("audio", { controls: "", preload: "none", src: `/heldout/${h.segment}.wav` });
+    const keep = el("button", { class: "btn" + (r.verdict === "keep" ? " on-ok" : ""), onclick: e => { e.stopPropagation(); judge(i, "keep"); } }, "✓ Keep");
+    const reasons = data.drop_reasons.map((reason, k) => el("button", {
+      class: "btn" + (r.verdict === "drop" && r.reason === reason ? " on-fix" : ""), title: `${k + 1}`,
+      onclick: e => { e.stopPropagation(); judge(i, "drop", reason); },
+    }, `${k + 1} ${reason}`));
+    const meta = `${h.show} · ${h.genre || ""} · ${h.gender} · ${h.duration_s.toFixed(1)} s`;
+    const flags = h.flags.length ? el("div", { class: "flags" }, "⚑ " + h.flags.join(" · ") + (h.heard ? `  — STT heard: ${h.heard}` : "")) : "";
+    return el("li", { class: "card" + (r.verdict ? (r.verdict === "keep" ? " done-ok" : " done-fix") : ""), id: `h-${i}`, onclick: () => setCurrent("heldout", i, false) },
+      el("div", { class: "meta" }, el("span", {}, meta), el("span", {}, `${i + 1} / ${data.heldout.length}`)),
+      el("div", { class: "ar" }, h.text), flags, el("div", { class: "row" }, audio), el("div", { class: "row" }, keep, ...reasons));
+  }));
+}
+
+async function judge(i, verdict, reason = "") {
+  const h = data.heldout[i];
+  data.heldout_review[h.segment] = { verdict, reason };
+  await api("/api/heldout", { segment: h.segment, verdict, reason });
+  const card = $(`#h-${i}`);
+  card.classList.remove("done-ok", "done-fix");
+  card.classList.add(verdict === "keep" ? "done-ok" : "done-fix");
+  card.querySelectorAll(".row .btn").forEach((b, k) => {
+    const on = k === 0 ? verdict === "keep" : verdict === "drop" && data.drop_reasons[k - 1] === reason;
+    b.className = "btn" + (on ? (k === 0 ? " on-ok" : " on-fix") : "");
+  });
+  updateCounts();
+  toast(verdict === "keep" ? "Saved: keep" : `Saved: drop (${reason})`);
+  if (i + 1 < data.heldout.length) setCurrent("heldout", i + 1);
+}
+
 // ---------- shared ----------
-const lists = () => ({ review: data.sentences, record: data.kit, listen: data.clips });
-const prefix = { review: "s", record: "k", listen: "l" };
+const lists = () => ({ review: data.sentences, record: data.kit, listen: data.clips, heldout: data.heldout });
+const prefix = { review: "s", record: "k", listen: "l", heldout: "h" };
 
 function setCurrent(t, i, scroll = true) {
   document.querySelectorAll(`#tab-${t} .card.current`).forEach(c => c.classList.remove("current"));
@@ -271,6 +305,7 @@ function updateCounts() {
     review: [Object.keys(data.review).filter(id => data.sentences.some(s => s.id === id)).length, data.sentences.length],
     record: [data.kit.flatMap(id => [`${id}_najdi`, `${id}_msa`]).filter(k => data.recorded.includes(k)).length, data.kit.length * 2],
     listen: [data.clips.filter(c => data.labels[c]).length, data.clips.length],
+    heldout: [data.heldout.filter(h => data.heldout_review[h.segment]).length, data.heldout.length],
   };
   for (const [t, [a, b]] of Object.entries(n)) {
     $(`#c-${t}`).textContent = `${a}/${b}`;
@@ -294,9 +329,11 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); setCurrent(tab, Math.max(i - 1, 0)); }
   else if (tab === "review" && (k === "n" || k === "f")) { e.preventDefault(); verdict(i, k === "n" ? "ok" : "fix"); }
   else if (tab === "listen" && ["d", "m", "u"].includes(k)) { e.preventDefault(); label(i, k.toUpperCase()); }
-  else if (tab === "listen" && e.key === " ") {
+  else if (tab === "heldout" && k === "k") { e.preventDefault(); judge(i, "keep"); }
+  else if (tab === "heldout" && /^[1-5]$/.test(e.key)) { e.preventDefault(); judge(i, "drop", data.drop_reasons[+e.key - 1]); }
+  else if ((tab === "listen" || tab === "heldout") && e.key === " ") {
     e.preventDefault();
-    const a = $(`#l-${i} audio`);
+    const a = $(`#${prefix[tab]}-${i} audio`);
     a.paused ? a.play() : a.pause();
   }
 });
@@ -308,14 +345,16 @@ document.querySelectorAll("nav button").forEach(b => b.addEventListener("click",
   renderReview();
   renderRecord();
   renderListen();
+  renderHeldout();
   // start each tab at the first unfinished item
   current.review = Math.max(0, data.sentences.findIndex(s => !data.review[s.id]));
   current.record = Math.max(0, data.kit.findIndex(id => !data.recorded.includes(`${id}_najdi`) || !data.recorded.includes(`${id}_msa`)));
   current.listen = Math.max(0, data.clips.findIndex(c => !data.labels[c]));
+  current.heldout = Math.max(0, data.heldout.findIndex(h => !data.heldout_review[h.segment]));
   updateCounts();
   let saved;
   try { saved = localStorage.getItem("najdi-check-tab"); } catch (e) {}
-  showTab(["review", "record", "listen"].includes(saved) ? saved : "review");
+  showTab(["review", "record", "listen", "heldout"].includes(saved) ? saved : "heldout");
 })().catch(err => {
   document.querySelector("main").prepend(el("p", { class: "card" }, `Could not load data: ${err.message}. Is server.py running?`));
 });
