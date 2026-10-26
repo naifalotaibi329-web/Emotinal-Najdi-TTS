@@ -32,16 +32,21 @@ CONTROLS = ("THETA", "DHAL", "JIM")
 TO_VOCAB = {"g": "ɡ", "sˤ": "s", "tˤ": "t", "ðˤ": "ð"}
 
 
+def _variants(side):
+    """ "ts,tʃ" -> [["ts"], ["tʃ"]]; "a+j" -> [["a", "j"]]; "-" -> [[]]"""
+    return [[] if v == "-" else v.split("+") for v in side.split(",")]
+
+
 def parse(phonemes):
     """-> (tokens, slots). tokens: phonemes and slot indexes; slot: feature, najdi and other variants."""
     tokens, slots = [], []
     for part in re.split(r"(\{[^{}]+\})", phonemes):
         m = SLOT.fullmatch(part)
         if m:
-            side = lambda s: [[] if v == "-" else v.split("+") for v in s.split(",")]
             tokens.append(len(slots))
-            slots.append({"feature": m.group(1), "najdi": side(m.group(2)), "other": side(m.group(3)),
-                          "text": part})
+            slots.append(
+                {"feature": m.group(1), "najdi": _variants(m.group(2)), "other": _variants(m.group(3)), "text": part}
+            )
         else:
             tokens += [p for p in part.split() if p != "|"]
     return tokens, slots
@@ -88,8 +93,11 @@ class MarkerScorer:
 
     def nll(self, lp, phonemes):
         target = self.torch.tensor(self.ids(phonemes))
-        return float(self.torch.nn.functional.ctc_loss(
-            lp[:, None], target[None], [lp.shape[0]], [len(target)], blank=self.blank, reduction="sum"))
+        return float(
+            self.torch.nn.functional.ctc_loss(
+                lp[:, None], target[None], [lp.shape[0]], [len(target)], blank=self.blank, reduction="sum"
+            )
+        )
 
     def score(self, audio, phonemes, lp=None):
         """Per slot: feature, llr (best other variant's NLL minus best Najdi variant's NLL), najdi (llr > 0)."""
@@ -97,8 +105,9 @@ class MarkerScorer:
         lp = self.log_probs(audio) if lp is None else lp
         out = []
         for k, s in enumerate(slots):
-            best = {side: min(self.nll(lp, expand(tokens, slots, {k: v})) for v in s[side])
-                    for side in ("najdi", "other")}
+            best = {
+                side: min(self.nll(lp, expand(tokens, slots, {k: v})) for v in s[side]) for side in ("najdi", "other")
+            }
             llr = best["other"] - best["najdi"]
             out.append({"feature": s["feature"], "slot": s["text"], "llr": round(llr, 3), "najdi": llr > 0})
         return out

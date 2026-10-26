@@ -24,8 +24,12 @@ def load(device, model="F5TTS_v1_Base", ckpt_file="", vocab_file="", nfe_step=32
 
 def synthesize(m, job):
     wav, sr, _ = m["tts"].infer(
-        ref_file=job["ref_audio"], ref_text=job["ref_text"], gen_text=job["text"],
-        nfe_step=m["nfe_step"], cfg_strength=m["cfg_strength"], seed=m["seed"],
+        ref_file=job["ref_audio"],
+        ref_text=job["ref_text"],
+        gen_text=job["text"],
+        nfe_step=m["nfe_step"],
+        cfg_strength=m["cfg_strength"],
+        seed=m["seed"],
         show_info=lambda *a, **k: None,
     )
     return wav, sr

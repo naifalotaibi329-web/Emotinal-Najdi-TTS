@@ -12,7 +12,6 @@ Output: outputs/eval/<config name>/speaker_sim_calibration.md
 
 import argparse
 import itertools
-import json
 import sys
 from pathlib import Path
 
@@ -63,15 +62,24 @@ def main():
     systems = [s for s in args.systems.split(",") if s]
     device = device_name(args.device)
 
-    lines = [f"# Speaker-similarity calibration: {cfg['name']}", "",
-             f"{len(clips)} real clips, {len({s for s, _ in clips})} voices ({args.voices} + test references).", "",
-             "| Backend | Same-voice mean | Different-voice mean | AUC ↑ | EER ↓ |", "|---|---|---|---|---|"]
-    sys_lines = ["", "| Backend | System | Target mean | Impostor mean | Margin ↑ | Wins ↑ |", "|---|---|---|---|---|---|"]
+    lines = [
+        f"# Speaker-similarity calibration: {cfg['name']}",
+        "",
+        f"{len(clips)} real clips, {len({s for s, _ in clips})} voices ({args.voices} + test references).",
+        "",
+        "| Backend | Same-voice mean | Different-voice mean | AUC ↑ | EER ↓ |",
+        "|---|---|---|---|---|",
+    ]
+    sys_lines = [
+        "",
+        "| Backend | System | Target mean | Impostor mean | Margin ↑ | Wins ↑ |",
+        "|---|---|---|---|---|---|",
+    ]
     for name in args.backends.split(","):
         model = load_speaker_model(BACKENDS[name], device)
         cache = {}
 
-        def emb(path):
+        def emb(path, model=model, cache=cache):  # bind this backend's model and cache
             if path not in cache:
                 import torch
 
@@ -99,8 +107,10 @@ def main():
                 imp.extend(others)
                 wins += t > max(others)
             if tgt:
-                sys_lines.append(f"| {name} | {s} | {np.mean(tgt):.3f} | {np.mean(imp):.3f} | "
-                                 f"{np.mean(tgt) - np.mean(imp):.3f} | {wins}/{len(tgt)} |")
+                sys_lines.append(
+                    f"| {name} | {s} | {np.mean(tgt):.3f} | {np.mean(imp):.3f} | "
+                    f"{np.mean(tgt) - np.mean(imp):.3f} | {wins}/{len(tgt)} |"
+                )
                 print(sys_lines[-1], flush=True)
 
     text = "\n".join(lines + sys_lines) + "\n"

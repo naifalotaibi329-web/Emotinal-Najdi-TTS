@@ -28,15 +28,29 @@ def main():
     classes = list(clf.classes_)
     # binary logistic regression: coef_ scores classes_[1]; store weights for "Dialect" directly
     sign = 1.0 if classes[1] == "Dialect" else -1.0
-    tensors = {"scaler_mean": scaler.mean_.astype(np.float32), "scaler_scale": scaler.scale_.astype(np.float32),
-               "weight": (sign * clf.coef_[0]).astype(np.float32), "bias": np.array([sign * clf.intercept_[0]], np.float32)}
+    tensors = {
+        "scaler_mean": scaler.mean_.astype(np.float32),
+        "scaler_scale": scaler.scale_.astype(np.float32),
+        "weight": (sign * clf.coef_[0]).astype(np.float32),
+        "bias": np.array([sign * clf.intercept_[0]], np.float32),
+    }
     OUT.mkdir(parents=True, exist_ok=True)
     save_file(tensors, OUT / "model.safetensors")
     meta = json.loads((SRC / "model.json").read_text())
-    config = {"encoder": bundle["encoder"], "layers": bundle["layers"], "pooling": "mean over real audio frames (50/s)",
-              "sample_rate": 16000, "max_seconds": 30, "positive_class": "Dialect", "negative_class": "MSA",
-              "model": meta["model_name"], "cv_auc": meta["cv_auc"], "test_auc": meta["test_auc"],
-              "test_balanced_accuracy": meta["test_bal_acc"], "training_clips_sha256": meta["clips_sha256"]}
+    config = {
+        "encoder": bundle["encoder"],
+        "layers": bundle["layers"],
+        "pooling": "mean over real audio frames (50/s)",
+        "sample_rate": 16000,
+        "max_seconds": 30,
+        "positive_class": "Dialect",
+        "negative_class": "MSA",
+        "model": meta["model_name"],
+        "cv_auc": meta["cv_auc"],
+        "test_auc": meta["test_auc"],
+        "test_balanced_accuracy": meta["test_bal_acc"],
+        "training_clips_sha256": meta["clips_sha256"],
+    }
     (OUT / "config.json").write_text(json.dumps(config, indent=2))
     shutil.copy(HERE / "hf_inference.py", OUT / "inference.py")
     shutil.copy(HERE / "hf_model_card.md", OUT / "README.md")

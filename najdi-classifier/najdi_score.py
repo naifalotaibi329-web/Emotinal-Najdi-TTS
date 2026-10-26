@@ -85,8 +85,14 @@ def _head(n_layers, dim, hidden, dropout):
         def __init__(self):
             super().__init__()
             self.w = nn.Parameter(torch.zeros(n_layers))
-            self.net = nn.Sequential(nn.LayerNorm(dim), nn.Dropout(dropout), nn.Linear(dim, hidden), nn.GELU(),
-                                     nn.Dropout(dropout), nn.Linear(hidden, 1))
+            self.net = nn.Sequential(
+                nn.LayerNorm(dim),
+                nn.Dropout(dropout),
+                nn.Linear(dim, hidden),
+                nn.GELU(),
+                nn.Dropout(dropout),
+                nn.Linear(hidden, 1),
+            )
 
         def forward(self, x):  # x: batch x layers x dim
             return self.net((torch.softmax(self.w, 0)[None, :, None] * x).sum(1)).squeeze(1)

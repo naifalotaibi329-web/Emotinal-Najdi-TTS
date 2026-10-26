@@ -32,8 +32,15 @@ REVIEW = MARKERS / "review.json"
 LABELS = LISTEN / "labels.csv"
 ID = re.compile(r"^nm_\d{3}$")
 CLIP = re.compile(r"^clip_\d{3}$")
-FEATURE_NAMES = {"QAF": "ق → g", "KAF": "ك → ts / tʃ", "DIPH": "ay / aw → eː / oː", "GAHAWA": "gahawa vowel",
-                 "THETA": "θ kept (control)", "DHAL": "ð kept (control)", "JIM": "dʒ kept (control)"}
+FEATURE_NAMES = {
+    "QAF": "ق → g",
+    "KAF": "ك → ts / tʃ",
+    "DIPH": "ay / aw → eː / oː",
+    "GAHAWA": "gahawa vowel",
+    "THETA": "θ kept (control)",
+    "DHAL": "ð kept (control)",
+    "JIM": "dʒ kept (control)",
+}
 
 
 def read_jsonl(path):
@@ -45,8 +52,9 @@ def sentences():
     out = []
     for r in read_jsonl(MARKERS / "test.jsonl"):
         groups = r["phonemes"].split("|")
-        words = [{"w": w, "features": sorted(set(re.findall(r"\{([A-Z]+):", g)))}
-                 for w, g in zip(r["text"].split(), groups)]
+        words = [
+            {"w": w, "features": sorted(set(re.findall(r"\{([A-Z]+):", g)))} for w, g in zip(r["text"].split(), groups)
+        ]
         out.append({"id": r["id"], "text": r["text"], "words": words})
     return out
 
@@ -86,10 +94,20 @@ class Handler(SimpleHTTPRequestHandler):
             clips = sorted(p.stem for p in (LISTEN / "clips").glob("clip_*.wav"))
             recorded = sorted(p.stem for p in NATIVE.glob("nm_*.wav")) if NATIVE.exists() else []
             review = json.loads(REVIEW.read_text(encoding="utf-8")) if REVIEW.exists() else {}
-            return self.send_json({"sentences": sentences(), "kit": kit_ids(), "clips": clips,
-                                   "review": review, "recorded": recorded, "labels": load_labels(),
-                                   "features": FEATURE_NAMES})
-        m = re.fullmatch(r"/audio/(clip_\d{3})\.wav", self.path) or re.fullmatch(r"/native/(nm_\d{3}_(?:najdi|msa))\.wav", self.path)
+            return self.send_json(
+                {
+                    "sentences": sentences(),
+                    "kit": kit_ids(),
+                    "clips": clips,
+                    "review": review,
+                    "recorded": recorded,
+                    "labels": load_labels(),
+                    "features": FEATURE_NAMES,
+                }
+            )
+        m = re.fullmatch(r"/audio/(clip_\d{3})\.wav", self.path) or re.fullmatch(
+            r"/native/(nm_\d{3}_(?:najdi|msa))\.wav", self.path
+        )
         if m:
             path = (LISTEN / "clips" if self.path.startswith("/audio/") else NATIVE) / f"{m.group(1)}.wav"
             if not path.exists():

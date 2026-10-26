@@ -32,8 +32,12 @@ def load(device, repo="~/CosyVoice", model_dir=None, seed=0, text_frontend=False
 
 def synthesize(m, job):
     # current CosyVoice takes the prompt as a file path (it resamples and extracts features itself)
-    chunks = [out["tts_speech"] for out in m["model"].inference_zero_shot(
-        job["text"], job["ref_text"], job["ref_audio"], stream=False, text_frontend=m["text_frontend"])]
+    chunks = [
+        out["tts_speech"]
+        for out in m["model"].inference_zero_shot(
+            job["text"], job["ref_text"], job["ref_audio"], stream=False, text_frontend=m["text_frontend"]
+        )
+    ]
     return m["torch"].cat(chunks, dim=1).numpy(), m["model"].sample_rate
 
 

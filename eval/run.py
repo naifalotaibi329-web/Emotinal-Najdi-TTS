@@ -69,17 +69,34 @@ def synth(cfg, items, run_dir, systems, device):
         if sysc["adapter"] == "groundtruth":
             continue
         d = run_dir / name
-        jobs = [{"id": i, "text": p["text"], "ref_audio": str(p["ref_audio"]), "ref_text": p["ref_text"],
-                 "ref_extra": [str(x) for x in p["ref_extra"]], "out": str(d / "wavs" / f"{i}.wav")}
-                for i, p in items.items()]
+        jobs = [
+            {
+                "id": i,
+                "text": p["text"],
+                "ref_audio": str(p["ref_audio"]),
+                "ref_text": p["ref_text"],
+                "ref_extra": [str(x) for x in p["ref_extra"]],
+                "out": str(d / "wavs" / f"{i}.wav"),
+            }
+            for i, p in items.items()
+        ]
         write_jsonl(d / "jobs.jsonl", jobs)
         python = resolve(sysc["python"])
         if not python.exists():
             print(f"[{name}] skipped: {python} not found (see models/{sysc['adapter']}/infer.py for setup)")
             continue
-        cmd = [str(python), str(ROOT / "models" / sysc["adapter"] / "infer.py"), "--jobs", str(d / "jobs.jsonl"),
-               "--log", str(d / "synth_log.jsonl"), "--device", device,
-               "--options", json.dumps(sysc.get("options", {}))]
+        cmd = [
+            str(python),
+            str(ROOT / "models" / sysc["adapter"] / "infer.py"),
+            "--jobs",
+            str(d / "jobs.jsonl"),
+            "--log",
+            str(d / "synth_log.jsonl"),
+            "--device",
+            device,
+            "--options",
+            json.dumps(sysc.get("options", {})),
+        ]
         print(f"[{name}] synthesizing {len(jobs)} items", flush=True)
         t0 = time.perf_counter()
         res = subprocess.run(cmd, cwd=ROOT)
@@ -106,8 +123,13 @@ def score(cfg, items, run_dir, systems, device, rescore, only=None):
             for r in old:
                 p = items.get(r["id"])
                 if p is not None:
-                    fresh = sub.score(wav_for(cfg, name, r["id"], p, run_dir), p["text"], p["ref_audio"], p["phonemes"],
-                                      r.get("asr_text"))  # keep the existing transcript for the dialect text side
+                    fresh = sub.score(
+                        wav_for(cfg, name, r["id"], p, run_dir),
+                        p["text"],
+                        p["ref_audio"],
+                        p["phonemes"],
+                        r.get("asr_text"),
+                    )  # keep the existing transcript for the dialect text side
                     r |= {k: v for k, v in fresh.items() if k != "duration_s"}
                 new.append(r)
             write_jsonl(path, new)
@@ -118,8 +140,11 @@ def score(cfg, items, run_dir, systems, device, rescore, only=None):
         if rescore and path.exists():
             path.unlink()
         done = {r["id"] for r in read_jsonl(path)}
-        todo = [(i, p) for i, p in items.items()
-                if i not in done and (w := wav_for(cfg, name, i, p, run_dir)) is not None and w.exists()]
+        todo = [
+            (i, p)
+            for i, p in items.items()
+            if i not in done and (w := wav_for(cfg, name, i, p, run_dir)) is not None and w.exists()
+        ]
         print(f"[{name}] scoring {len(todo)} clips ({len(done)} already scored)", flush=True)
         for k, (i, p) in enumerate(todo, 1):
             row = {"id": i, **m.score(wav_for(cfg, name, i, p, run_dir), p["text"], p["ref_audio"], p["phonemes"])}
@@ -138,8 +163,12 @@ def mean_sd(values):
 
 BOOT = 2000  # bootstrap resamples over test items
 METRICS = [  # summary key, per-item numerator field, denominator field (None = plain mean over items)
-    ("utmos", "utmos", None), ("cer", "char_errors", "chars"), ("wer", "word_errors", "words"),
-    ("cer_item_capped", "cer", None), ("speaker_sim", "speaker_sim", None), ("p_dialect", "p_dialect", None),
+    ("utmos", "utmos", None),
+    ("cer", "char_errors", "chars"),
+    ("wer", "word_errors", "words"),
+    ("cer_item_capped", "cer", None),
+    ("speaker_sim", "speaker_sim", None),
+    ("p_dialect", "p_dialect", None),
 ]
 
 
@@ -159,20 +188,28 @@ def item_arrays(rows):
     for key, num, den in METRICS:
         if rows and all(r.get(num) is not None for r in rows):
             n = np.array([r[num] for r in rows], dtype=float)
-            out[key] = (np.minimum(n, 1.0) if key == "cer_item_capped" else n,
-                        np.array([r[den] for r in rows], dtype=float) if den else np.ones(len(rows)))
+            out[key] = (
+                np.minimum(n, 1.0) if key == "cer_item_capped" else n,
+                np.array([r[den] for r in rows], dtype=float) if den else np.ones(len(rows)),
+            )
     if "p_dialect" in out:  # garbled speech also looks "not MSA", so only clips the STT can follow count
         ok = np.array([r.get("cer") is None or r["cer"] <= MARKER_MAX_CER for r in rows], dtype=float)
         out["p_dialect"] = (out["p_dialect"][0] * ok, ok)
     if rows and all("marker_slots" in r for r in rows):  # share of slots realised the Najdi way
-        groups = {f: (f,) for r in rows for f in (s["feature"] for s in r["marker_slots"])} | {"najdi_markers": MARKER_MAIN}
+        groups = {f: (f,) for r in rows for f in (s["feature"] for s in r["marker_slots"])} | {
+            "najdi_markers": MARKER_MAIN
+        }
         # on unintelligible audio the forced choice is noise, so only clips the STT can follow count
         valid = [r.get("cer") is None or r["cer"] <= MARKER_MAX_CER for r in rows]
         for key, feats in groups.items():
-            slots = [[s for s in r["marker_slots"] if s["feature"] in feats] if ok else [] for r, ok in zip(rows, valid)]
+            slots = [
+                [s for s in r["marker_slots"] if s["feature"] in feats] if ok else []
+                for r, ok in zip(rows, valid, strict=True)
+            ]
             out[key if key == "najdi_markers" else f"marker_{key}"] = (
                 np.array([sum(s["najdi"] for s in ss) for ss in slots], dtype=float),
-                np.array([len(ss) for ss in slots], dtype=float))
+                np.array([len(ss) for ss in slots], dtype=float),
+            )
     return out
 
 
@@ -202,7 +239,7 @@ def paired(items, run_dir, a, b):
         fa, fb = ratio(*xa[key]), ratio(*xb[key])
         all_ = np.arange(len(ids))[None]
         out[key] = float(fa(all_)[0] - fb(all_)[0])
-        out[key + "_ci"] = bootstrap_ci(lambda idx: fa(idx) - fb(idx), len(ids))
+        out[key + "_ci"] = bootstrap_ci(lambda idx, fa=fa, fb=fb: fa(idx) - fb(idx), len(ids))
     return out
 
 
@@ -243,16 +280,22 @@ def fmt(v, nd=3):
 
 def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
     summary = [summarize(cfg, items, run_dir, n) for n in systems]
-    pairs = [paired(items, run_dir, a, b) for k, a in enumerate(systems) for b in systems[k + 1:]]
+    pairs = [paired(items, run_dir, a, b) for k, a in enumerate(systems) for b in systems[k + 1 :]]
     meta = {
-        "config": str(Path(cfg_path)), "config_sha256": sha256(cfg_path), "code_commit": git_commit(),
-        "test_manifest": cfg["test_manifest"], "test_sha256": sha256(resolve(cfg["test_manifest"])),
-        "references_sha256": sha256(resolve(cfg["references"])), "reportable": bool(cfg.get("reportable")),
-        "metrics": metrics_info or cfg["metrics"], "bootstrap_resamples": BOOT,
+        "config": str(Path(cfg_path)),
+        "config_sha256": sha256(cfg_path),
+        "code_commit": git_commit(),
+        "test_manifest": cfg["test_manifest"],
+        "test_sha256": sha256(resolve(cfg["test_manifest"])),
+        "references_sha256": sha256(resolve(cfg["references"])),
+        "reportable": bool(cfg.get("reportable")),
+        "metrics": metrics_info or cfg["metrics"],
+        "bootstrap_resamples": BOOT,
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
-    (run_dir / "summary.json").write_text(json.dumps({"meta": meta, "systems": summary, "paired": pairs},
-                                                     ensure_ascii=False, indent=2))
+    (run_dir / "summary.json").write_text(
+        json.dumps({"meta": meta, "systems": summary, "paired": pairs}, ensure_ascii=False, indent=2)
+    )
 
     def cell(s, key, nd=3):
         ci = s.get(key + "_ci")
@@ -265,52 +308,98 @@ def report(cfg, cfg_path, test, items, run_dir, systems, metrics_info):
         mark = " *" if lo > 0 or hi < 0 else ""  # CI excludes 0
         return f"{p[key]:+.{nd}f} ({lo:+.{nd}f}–{hi:+.{nd}f}){mark}"
 
-    cols = [("utmos", "UTMOS ↑", 2), ("cer", "CER ↓", 3), ("wer", "WER ↓", 3), ("cer_item_capped", "CER/item ≤1 ↓", 3),
-            ("speaker_sim", "Speaker sim ↑", 3), ("p_dialect", "P(dialect) ↑", 3), ("najdi_markers", "Najdi markers ↑", 3)]
+    cols = [
+        ("utmos", "UTMOS ↑", 2),
+        ("cer", "CER ↓", 3),
+        ("wer", "WER ↓", 3),
+        ("cer_item_capped", "CER/item ≤1 ↓", 3),
+        ("speaker_sim", "Speaker sim ↑", 3),
+        ("p_dialect", "P(dialect) ↑", 3),
+        ("najdi_markers", "Najdi markers ↑", 3),
+    ]
     lines = [f"# Evaluation: {cfg['name']}", ""]
     if not cfg.get("reportable"):
-        lines += ["> **Not reportable.** This test set is not the 0.4 held-out set; use these numbers only to "
-                  "check the pipeline.", ""]
-    lines += [f"{len(test)} test items · commit `{meta['code_commit']}` · test set sha256 `{meta['test_sha256'][:12]}`",
-              "", "Mean (95% bootstrap CI over test items, " + f"{BOOT} resamples).", "",
-              "| System | Scored | " + " | ".join(c[1] for c in cols) + " | RTF ↓ |",
-              "|---|---|" + "---|" * len(cols) + "---|"]
+        lines += [
+            "> **Not reportable.** This test set is not the 0.4 held-out set; use these numbers only to "
+            "check the pipeline.",
+            "",
+        ]
+    lines += [
+        f"{len(test)} test items · commit `{meta['code_commit']}` · test set sha256 `{meta['test_sha256'][:12]}`",
+        "",
+        "Mean (95% bootstrap CI over test items, " + f"{BOOT} resamples).",
+        "",
+        "| System | Scored | " + " | ".join(c[1] for c in cols) + " | RTF ↓ |",
+        "|---|---|" + "---|" * len(cols) + "---|",
+    ]
     for s in summary:
-        cells = [cell(s, k, nd) + (f" n={s['p_dialect_items']}" if k == "p_dialect" and s.get("p_dialect_items", s["scored"]) < s["scored"] else "")
-                 for k, _, nd in cols]
-        lines.append(f"| {s['system']} | {s['scored']}/{s['items']} | " + " | ".join(cells) + f" | {fmt(s.get('rtf'), 2)} |")
+        cells = [
+            cell(s, k, nd)
+            + (
+                f" n={s['p_dialect_items']}"
+                if k == "p_dialect" and s.get("p_dialect_items", s["scored"]) < s["scored"]
+                else ""
+            )
+            for k, _, nd in cols
+        ]
+        lines.append(
+            f"| {s['system']} | {s['scored']}/{s['items']} | " + " | ".join(cells) + f" | {fmt(s.get('rtf'), 2)} |"
+        )
     if any("najdi_markers" in s for s in summary):
-        lines += ["", "## Najdi markers: share of tagged slots realised the Najdi way", "",
-                  "Validated on native Najdi vs MSA readings: ق→g (QAF; the pooled Najdi markers score). "
-                  "Not validated (the recognizer does not separate them): ك→ts/tʃ (KAF), ay/aw→eː/oː (DIPH), "
-                  "gahawa vowel (GAHAWA); diagnostics only. "
-                  "Controls (Najdi keeps the MSA sound; Hijazi or Khaliji would not): θ, ð, dʒ. "
-                  f"Only clips with CER/item ≤ {MARKER_MAX_CER} count; n = slots counted.", "",
-                  "| System | Clips counted | " + " | ".join(MARKER_COLS) + " |", "|---|---|" + "---|" * len(MARKER_COLS)]
+        lines += [
+            "",
+            "## Najdi markers: share of tagged slots realised the Najdi way",
+            "",
+            "Validated on native Najdi vs MSA readings: ق→g (QAF; the pooled Najdi markers score). "
+            "Not validated (the recognizer does not separate them): ك→ts/tʃ (KAF), ay/aw→eː/oː (DIPH), "
+            "gahawa vowel (GAHAWA); diagnostics only. "
+            "Controls (Najdi keeps the MSA sound; Hijazi or Khaliji would not): θ, ð, dʒ. "
+            f"Only clips with CER/item ≤ {MARKER_MAX_CER} count; n = slots counted.",
+            "",
+            "| System | Clips counted | " + " | ".join(MARKER_COLS) + " |",
+            "|---|---|" + "---|" * len(MARKER_COLS),
+        ]
         for s in summary:
-            lines.append(f"| {s['system']} | {s.get('marker_items', 0)}/{s['scored']} | " + " | ".join(
-                cell(s, f"marker_{f}", 2) + (f" n={s[f'marker_{f}_slots']}" if s.get(f"marker_{f}_slots") else "")
-                for f in MARKER_COLS) + " |")
+            lines.append(
+                f"| {s['system']} | {s.get('marker_items', 0)}/{s['scored']} | "
+                + " | ".join(
+                    cell(s, f"marker_{f}", 2) + (f" n={s[f'marker_{f}_slots']}" if s.get(f"marker_{f}_slots") else "")
+                    for f in MARKER_COLS
+                )
+                + " |"
+            )
     if pairs:
-        lines += ["", "## Paired differences (row system minus column system, same items)", "",
-                  "Difference (95% paired bootstrap CI); * = CI excludes 0. Read the arrows above for which "
-                  "direction is better.", "",
-                  "| A − B | Items | " + " | ".join(c[1].rstrip(" ↑↓") for c in cols) + " |",
-                  "|---|---|" + "---|" * len(cols)]
+        lines += [
+            "",
+            "## Paired differences (row system minus column system, same items)",
+            "",
+            "Difference (95% paired bootstrap CI); * = CI excludes 0. Read the arrows above for which "
+            "direction is better.",
+            "",
+            "| A − B | Items | " + " | ".join(c[1].rstrip(" ↑↓") for c in cols) + " |",
+            "|---|---|" + "---|" * len(cols),
+        ]
         for p in pairs:
-            lines.append(f"| {p['systems'][0]} − {p['systems'][1]} | {p['items']} | "
-                         + " | ".join(diff(p, k, nd) for k, _, nd in cols) + " |")
-    lines += ["", "UTMOS is English-trained (secondary only). CER/WER are corpus-level after the light evaluation "
-              "normalizer in eval/metrics.py; they include the STT model's own errors (see the groundtruth row). "
-              "CER/item ≤1 is the mean per-item CER with each item capped at 1, so one hallucinated transcript "
-              "cannot dominate. "
-              "Speaker sim compares each output with its reference clip. "
-              "P(dialect) is the probability of spoken dialect rather than MSA (audio, fused with the STT transcript); "
-              f"it does not tell Najdi from other dialects, and it counts only clips with CER/item ≤ {MARKER_MAX_CER} "
-              "(n = clips counted when fewer), because garbled speech also looks 'not MSA'. "
-              "Najdi markers is the share of tagged ق slots where the phoneme recognizer prefers the Najdi "
-              "pronunciation (g) over the MSA one (q) (eval/markers.py); the other features did not pass native calibration. "
-              "CIs cover test-item sampling only, not seeds or listeners.", ""]
+            lines.append(
+                f"| {p['systems'][0]} − {p['systems'][1]} | {p['items']} | "
+                + " | ".join(diff(p, k, nd) for k, _, nd in cols)
+                + " |"
+            )
+    lines += [
+        "",
+        "UTMOS is English-trained (secondary only). CER/WER are corpus-level after the light evaluation "
+        "normalizer in eval/metrics.py; they include the STT model's own errors (see the groundtruth row). "
+        "CER/item ≤1 is the mean per-item CER with each item capped at 1, so one hallucinated transcript "
+        "cannot dominate. "
+        "Speaker sim compares each output with its reference clip. "
+        "P(dialect) is the probability of spoken dialect rather than MSA (audio, fused with the STT transcript); "
+        f"it does not tell Najdi from other dialects, and it counts only clips with CER/item ≤ {MARKER_MAX_CER} "
+        "(n = clips counted when fewer), because garbled speech also looks 'not MSA'. "
+        "Najdi markers is the share of tagged ق slots where the phoneme recognizer prefers the Najdi "
+        "pronunciation (g) over the MSA one (q) (eval/markers.py); the other features did not pass native calibration. "
+        "CIs cover test-item sampling only, not seeds or listeners.",
+        "",
+    ]
     (run_dir / "results.md").write_text("\n".join(lines))
     print("\n".join(lines))
     incomplete = [s["system"] for s in summary if s["scored"] < s["items"]]
@@ -344,8 +433,9 @@ def main():
     if args.stage in ("synth", "all"):
         synth(cfg, items, run_dir, systems, args.device)
     if args.stage in ("score", "all"):
-        info = score(cfg, items, run_dir, systems, args.device, args.rescore,
-                     args.only.split(",") if args.only else None)
+        info = score(
+            cfg, items, run_dir, systems, args.device, args.rescore, args.only.split(",") if args.only else None
+        )
     if args.stage in ("report", "all"):
         report(cfg, args.config, test, items, run_dir, systems, info)
 

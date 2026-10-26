@@ -18,8 +18,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from runner import main  # noqa: E402
 
 
-def load(device, model="tts_models/multilingual/multi-dataset/xtts_v2", language="ar",
-         model_path=None, config_path=None, temperature=0.75, seed=0, extra_refs=False):
+def load(
+    device,
+    model="tts_models/multilingual/multi-dataset/xtts_v2",
+    language="ar",
+    model_path=None,
+    config_path=None,
+    temperature=0.75,
+    seed=0,
+    extra_refs=False,
+):
     import torch
     from TTS.api import TTS
 
@@ -35,8 +43,7 @@ def load(device, model="tts_models/multilingual/multi-dataset/xtts_v2", language
 def synthesize(m, job):
     tts = m["tts"]
     speaker = [job["ref_audio"], *job.get("ref_extra", [])] if m["extra_refs"] else job["ref_audio"]
-    wav = tts.tts(text=job["text"], speaker_wav=speaker, language=m["language"],
-                  temperature=m["temperature"])
+    wav = tts.tts(text=job["text"], speaker_wav=speaker, language=m["language"], temperature=m["temperature"])
     return wav, tts.synthesizer.output_sample_rate
 
 

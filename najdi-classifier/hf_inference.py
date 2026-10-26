@@ -36,8 +36,9 @@ class DialectScorer:
         path = Path(repo) if Path(repo).is_dir() else Path(snapshot_download(repo))
         self.cfg = json.loads((path / "config.json").read_text())
         self.w = load_file(path / "model.safetensors")
-        self.device = device or ("cuda" if torch.cuda.is_available() else
-                                 "mps" if torch.backends.mps.is_available() else "cpu")
+        self.device = device or (
+            "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+        )
         self.fe = WhisperFeatureExtractor.from_pretrained(self.cfg["encoder"])
         self.encoder = WhisperModel.from_pretrained(self.cfg["encoder"], dtype=torch.float32).get_encoder()
         self.encoder = self.encoder.to(self.device).eval()

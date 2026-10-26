@@ -78,9 +78,11 @@ system, so this validates ranking systems, not clip-level differences.
 ```python
 import sys
 from huggingface_hub import snapshot_download
+
 sys.path.insert(0, snapshot_download("nsa01n/najdi-classifier"))
 from inference import DialectScorer
-DialectScorer().p_dialect("clip.wav")   # e.g. 0.83 for colloquial Saudi speech, 0.2 for MSA news-style
+
+DialectScorer().p_dialect("clip.wav")  # e.g. 0.83 for colloquial Saudi speech, 0.2 for MSA news-style
 ```
 
 or `python inference.py clip.wav` after downloading the repo.

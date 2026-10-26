@@ -22,9 +22,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "outputs" / "eval" / "markers"
-MACROS = {"Q": "{QAF:g/q}", "K": "{KAF:ts,tʃ/k}", "AY": "{DIPH:eː/a+j}", "AW": "{DIPH:oː/a+w}",
-          "G": "{GAHAWA:a/-}", "TH": "{THETA:θ/t}", "DH": "{DHAL:ð/d}", "J": "{JIM:dʒ/j}"}
+MACROS = {
+    "Q": "{QAF:g/q}",
+    "K": "{KAF:ts,tʃ/k}",
+    "AY": "{DIPH:eː/a+j}",
+    "AW": "{DIPH:oː/a+w}",
+    "G": "{GAHAWA:a/-}",
+    "TH": "{THETA:θ/t}",
+    "DH": "{DHAL:ð/d}",
+    "J": "{JIM:dʒ/j}",
+}
 
+# hand-laid lexicon: keep the formatter from putting one entry per line
+# fmt: off
 LEX = {
     # --- function words and common words (no slots, or slots where they apply) ---
     "أنا": "ʔ a n a", "إنتي": "ʔ i n t i", "يا": "j a", "ما": "m a", "لا": "l a", "في": "f i",
@@ -89,6 +99,7 @@ LEX = {
     "المسجد": "a l m a s J i d", "دجاج": "d i J aː J", "جدتي": "J a d d a t i", "واجد": "w aː J i d",
     "الجمعة": "a l J u m ʕ a",
 }
+# fmt: on
 SENTENCES = [  # every word must be in LEX; every sentence with a 2nd-person ك names the woman addressed
     "قال أبوي لازم نروح السوق قبل المغرب",
     "يا نورة وش لون أهلك اليوم",
@@ -173,6 +184,7 @@ SENTENCES = [  # every word must be in LEX; every sentence with a 2nd-person ك 
 ]
 
 # words used above that were not in LEX yet (added here so the sentence list stays readable)
+# fmt: off
 LEX |= {
     "جاهزة": "J aː h z a", "لأختي": "l a ʔ u x t i", "عليها": "ʕ a l AY h a", "وكيف": "w i K AY f",
     "والتمر": "w a t t a m r", "وحيل": "w i ħ AY l", "كله": "k u l l a h", "والمطر": "w a l m a tˤ a r",
@@ -191,6 +203,7 @@ LEX |= {
     "الخيمة": "a l x AY m a", "الدجاج": "a d d i J aː J", "القديم": "a l Q i d iː m",
     "بدقايق": "b i d i Q aː j i Q", "عند": "ʕ i n d", "قوية": "Q a w i j j a", "تأخرت": "t a ʔ a x x a r t", "كبيرة": "K i b iː r a",
 }
+# fmt: on
 
 
 def expand(ph):
@@ -207,8 +220,16 @@ def main():
         ph = " | ".join(expand(LEX[w]) for w in words)
         f = Counter(re.findall(r"\{([A-Z]+):", ph))
         feats.update(f)
-        rows.append({"id": f"nm_{k:03d}", "text": s, "phonemes": ph, "features": dict(f),
-                     "split": "markers", "text_source": "claude-opus-5.5"})
+        rows.append(
+            {
+                "id": f"nm_{k:03d}",
+                "text": s,
+                "phonemes": ph,
+                "features": dict(f),
+                "split": "markers",
+                "text_source": "claude-opus-5.5",
+            }
+        )
     if missing:
         raise SystemExit(f"words not in LEX: {sorted(missing)}")
     OUT.mkdir(parents=True, exist_ok=True)

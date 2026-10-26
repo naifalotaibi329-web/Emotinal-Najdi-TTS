@@ -18,7 +18,6 @@ Output: outputs/eval/markers_calib/<name>.md and <name>.jsonl
 """
 
 import argparse
-import json
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -31,9 +30,14 @@ from markers import MarkerScorer  # noqa: E402
 from metrics import load_audio  # noqa: E402
 
 RULES = [  # feature, letter, labelled phoneme, slot body
-    ("QAF", "ق", "g", "g/q"), ("QAF_Q", "ق", "q", "q/g"), ("KAF", "ك", "tʃ", "tʃ,ts/k"),
-    ("THETA", "ث", "θ", "θ/t"), ("DHAL", "ذ", "ð", "ð/d"), ("JIM", "ج", "dʒ", "dʒ/j"),
-    ("DIPH", "ي", "eː", "eː/a+j"), ("DIPH", "و", "oː", "oː/a+w"),
+    ("QAF", "ق", "g", "g/q"),
+    ("QAF_Q", "ق", "q", "q/g"),
+    ("KAF", "ك", "tʃ", "tʃ,ts/k"),
+    ("THETA", "ث", "θ", "θ/t"),
+    ("DHAL", "ذ", "ð", "ð/d"),
+    ("JIM", "ج", "dʒ", "dʒ/j"),
+    ("DIPH", "ي", "eː", "eː/a+j"),
+    ("DIPH", "و", "oː", "oː/a+w"),
 ]
 
 
@@ -43,7 +47,7 @@ def slotted(text, phonemes):
     if len(words) != len(groups):
         return None
     n = 0
-    for w, g in zip(words, groups):
+    for w, g in zip(words, groups, strict=True):
         for feat, letter, ph, body in RULES:
             if w.count(letter) == 1 and g.count(ph) == 1 and not (feat == "QAF" and "q" in g):
                 i = g.index(ph)
@@ -53,9 +57,28 @@ def slotted(text, phonemes):
     return " | ".join(" ".join(g) for g in groups) if n else None
 
 
-KIT = ["nm_001", "nm_002", "nm_005", "nm_007", "nm_008", "nm_009", "nm_011", "nm_016", "nm_018",
-       "nm_022", "nm_025", "nm_029", "nm_031", "nm_035", "nm_041", "nm_046", "nm_054", "nm_063",
-       "nm_066", "nm_076"]  # covers every feature; KAF (2nd person feminine) in most
+KIT = [
+    "nm_001",
+    "nm_002",
+    "nm_005",
+    "nm_007",
+    "nm_008",
+    "nm_009",
+    "nm_011",
+    "nm_016",
+    "nm_018",
+    "nm_022",
+    "nm_025",
+    "nm_029",
+    "nm_031",
+    "nm_035",
+    "nm_041",
+    "nm_046",
+    "nm_054",
+    "nm_063",
+    "nm_066",
+    "nm_076",
+]  # covers every feature; KAF (2nd person feminine) in most
 
 
 def report(name, source, rows_by_group):
@@ -65,11 +88,17 @@ def report(name, source, rows_by_group):
         by = defaultdict(list)
         for r in rows:
             by[r["feature"]].append(r)
-        lines += [f"## {group}" if group else "", "",
-                  "| Feature | Slots | Najdi variant preferred | Median LLR |", "|---|---|---|---|"]
+        lines += [
+            f"## {group}" if group else "",
+            "",
+            "| Feature | Slots | Najdi variant preferred | Median LLR |",
+            "|---|---|---|---|",
+        ]
         for f, ss in sorted(by.items()):
-            lines.append(f"| {f} | {len(ss)} | {np.mean([s['najdi'] for s in ss]):.2f} | "
-                         f"{np.median([s['llr'] for s in ss]):+.2f} |")
+            lines.append(
+                f"| {f} | {len(ss)} | {np.mean([s['najdi'] for s in ss]):.2f} | "
+                f"{np.median([s['llr'] for s in ss]):+.2f} |"
+            )
         lines.append("")
     write_jsonl(out / f"{name}.jsonl", [r for rows in rows_by_group.values() for r in rows])
     (out / f"{name}.md").write_text("\n".join(lines))
@@ -92,14 +121,21 @@ def cmd_labelled(args):
 
 def cmd_kit(args):
     items = {r["id"]: r for r in read_jsonl(ROOT / args.markers)}
-    lines = ["# Najdi marker recordings (native calibration)", "",
-             "Read each sentence twice, in a quiet room, at normal speed:", "",
-             "1. **Najdi**, the way you would say it at home (ق as g, ك to a woman as ts/tch, بيت as bēt).",
-             "   Save as `<id>_najdi.wav`.",
-             "2. **MSA**, the way a news reader would read it (ق as q, ك as k, بيت as bayt).",
-             "   Save as `<id>_msa.wav`.", "",
-             "Any recorder works (QuickTime, phone voice memos); wav, m4a or mp3 are fine. Put all files "
-             "in one folder.", "", "| id | sentence |", "|---|---|"]
+    lines = [
+        "# Najdi marker recordings (native calibration)",
+        "",
+        "Read each sentence twice, in a quiet room, at normal speed:",
+        "",
+        "1. **Najdi**, the way you would say it at home (ق as g, ك to a woman as ts/tch, بيت as bēt).",
+        "   Save as `<id>_najdi.wav`.",
+        "2. **MSA**, the way a news reader would read it (ق as q, ك as k, بيت as bayt).",
+        "   Save as `<id>_msa.wav`.",
+        "",
+        "Any recorder works (QuickTime, phone voice memos); wav, m4a or mp3 are fine. Put all files in one folder.",
+        "",
+        "| id | sentence |",
+        "|---|---|",
+    ]
     lines += [f"| {i} | {items[i]['text']} |" for i in KIT if i in items]
     path = EVAL_OUT / "markers" / "native_kit.md"
     path.write_text("\n".join(lines) + "\n")

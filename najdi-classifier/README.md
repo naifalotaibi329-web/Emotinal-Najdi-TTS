@@ -85,7 +85,8 @@ retraining with `.venv-2/bin/python najdi-classifier/export_hf.py` (checks the e
 
 ```python
 from najdi_score import DialectScorer, load_audio
-DialectScorer("outputs/najdi-classifier/model.joblib").p_dialect(load_audio("clip.wav"))   # 0..1
+
+DialectScorer("outputs/najdi-classifier/model.joblib").p_dialect(load_audio("clip.wav"))  # 0..1
 ```
 
 In the eval pipeline, set `"dialect": {"model": "outputs/najdi-classifier/model.joblib"}` under

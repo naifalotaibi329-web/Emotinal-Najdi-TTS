@@ -78,8 +78,11 @@ def load_speaker_model(cfg, device):
 
         name = cfg.get("model", "speechbrain/spkrec-ecapa-voxceleb")
         dev = "cpu" if device == "mps" else device  # small model; some SpeechBrain ops lack MPS kernels
-        model = EncoderClassifier.from_hparams(source=name, run_opts={"device": dev},
-                                               savedir=str(Path.home() / ".cache" / "speechbrain" / name.replace("/", "--")))
+        model = EncoderClassifier.from_hparams(
+            source=name,
+            run_opts={"device": dev},
+            savedir=str(Path.home() / ".cache" / "speechbrain" / name.replace("/", "--")),
+        )
         return lambda audio: model.encode_batch(torch.from_numpy(audio).unsqueeze(0).to(dev))
     if backend == "wavlm":
         from transformers import AutoFeatureExtractor, WavLMForXVector
@@ -106,8 +109,13 @@ class Metrics:
 
         if self._utmos is None:
             c = self.cfg["utmos"]
-            self._utmos = torch.hub.load(c.get("repo", "tarepan/SpeechMOS:v1.2.0"), c.get("model", "utmos22_strong"),
-                                         trust_repo=True).to(self.device).eval()
+            self._utmos = (
+                torch.hub.load(
+                    c.get("repo", "tarepan/SpeechMOS:v1.2.0"), c.get("model", "utmos22_strong"), trust_repo=True
+                )
+                .to(self.device)
+                .eval()
+            )
         with torch.no_grad():
             wave = torch.from_numpy(audio).unsqueeze(0).to(self.device)
             return float(self._utmos(wave, SR).item())
@@ -120,8 +128,9 @@ class Metrics:
         if self._asr is None:
             c = self.cfg["asr"]
             dtype = torch.float16 if self.device == "cuda" else torch.float32
-            self._asr = pipeline("automatic-speech-recognition", model=c["model"], torch_dtype=dtype,
-                                 device=self.device)
+            self._asr = pipeline(
+                "automatic-speech-recognition", model=c["model"], torch_dtype=dtype, device=self.device
+            )
             self._asr_kwargs = {"language": c.get("language", "arabic"), "task": "transcribe"}
         out = self._asr({"raw": audio, "sampling_rate": SR}, generate_kwargs=self._asr_kwargs)
         return out["text"].strip()
@@ -131,8 +140,15 @@ class Metrics:
         ref_n, hyp_n = normalize_ar(target), normalize_ar(hyp)
         ce, cn = edit_counts(ref_n.replace(" ", ""), hyp_n.replace(" ", ""))
         we, wn = edit_counts(ref_n.split(), hyp_n.split())
-        return {"asr_text": hyp, "char_errors": ce, "chars": cn, "word_errors": we, "words": wn,
-                "cer": ce / max(cn, 1), "wer": we / max(wn, 1)}
+        return {
+            "asr_text": hyp,
+            "char_errors": ce,
+            "chars": cn,
+            "word_errors": we,
+            "words": wn,
+            "cer": ce / max(cn, 1),
+            "wer": we / max(wn, 1),
+        }
 
     # --- speaker similarity ----------------------------------------------------------------------
     def embed(self, audio):

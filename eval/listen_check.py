@@ -52,8 +52,11 @@ function dl() {{
 }}
 show();
 </script>"""
-ROW = ('<div class="row" data-clip="{c}"><span>{c}</span><audio controls preload="none" src="clips/{c}.wav"></audio>'
-       + "".join(f'<button onclick="set(\'{{c}}\',\'{v}\')">{v}</button>' for v in "DMU") + "</div>")
+ROW = (
+    '<div class="row" data-clip="{c}"><span>{c}</span><audio controls preload="none" src="clips/{c}.wav"></audio>'
+    + "".join(f"<button onclick=\"set('{{c}}','{v}')\">{v}</button>" for v in "DMU")
+    + "</div>"
+)
 
 
 def auc(pos, neg):
@@ -66,7 +69,9 @@ def cmd_make(cfg, items, run_dir, systems, out, seed):
     for name in systems:
         for r in read_jsonl(run_dir / name / "scores.jsonl"):
             if r["id"] in items:
-                clips.append({"system": name, "id": r["id"], "src": str(wav_for(cfg, name, r["id"], items[r["id"]], run_dir))})
+                clips.append(
+                    {"system": name, "id": r["id"], "src": str(wav_for(cfg, name, r["id"], items[r["id"]], run_dir))}
+                )
     if not clips:
         sys.exit("No scored clips: run the score stage first")
     random.Random(seed).shuffle(clips)
@@ -99,12 +104,19 @@ def cmd_score(cfg, items, run_dir, out, labels_path):
     d = [r["p"] for r in rows if r["label"] == "D"]
     m = [r["p"] for r in rows if r["label"] == "M"]
     u = sum(r["label"] == "U" for r in rows)
-    lines = [f"# Listening check: {cfg['name']}", "",
-             f"{len(labels)} of {len(key)} clips labelled: {len(d)} D, {len(m)} M, {u} U (U left out of AUC).", ""]
+    lines = [
+        f"# Listening check: {cfg['name']}",
+        "",
+        f"{len(labels)} of {len(key)} clips labelled: {len(d)} D, {len(m)} M, {u} U (U left out of AUC).",
+        "",
+    ]
     if d and m:
         acc = (sum(p > 0.5 for p in d) + sum(p <= 0.5 for p in m)) / (len(d) + len(m))
-        lines += [f"- AUC of P(dialect), listener D vs M: **{auc(d, m):.3f}** (0.5 = chance)",
-                  f"- Agreement at P(dialect) > 0.5: {acc:.3f}", ""]
+        lines += [
+            f"- AUC of P(dialect), listener D vs M: **{auc(d, m):.3f}** (0.5 = chance)",
+            f"- Agreement at P(dialect) > 0.5: {acc:.3f}",
+            "",
+        ]
     else:
         lines += ["- AUC needs both D and M labels.", ""]
     lines += ["| System | Labelled | Listener share D (of D+M) | U | Mean P(dialect) |", "|---|---|---|---|---|"]

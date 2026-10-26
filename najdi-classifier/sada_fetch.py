@@ -59,7 +59,7 @@ def download(name, dest):
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt == 5:
                 raise
-            time.sleep(2 ** attempt * 2)
+            time.sleep(2**attempt * 2)
     if data[:2] == b"PK":
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             data = z.read(z.namelist()[0])
@@ -130,7 +130,7 @@ def split_shows(shows, rng, valid=0.15, test=0.15):
 def pool_for(by, c, per_show, rng):
     """Segments of class c: at most per_show per show, filled file by file (fewer episode files to fetch)."""
     pool = []
-    for (cl, show), rs in sorted(by.items()):
+    for (cl, _show), rs in sorted(by.items()):
         if cl != c:
             continue
         files = defaultdict(list)
@@ -149,10 +149,20 @@ def pool_for(by, c, per_show, rng):
 
 
 def row_out(r, split):
-    return {"id": r["SegmentID"], "file": r["FileName"], "start": float(r["SegmentStart"]),
-            "end": float(r["SegmentEnd"]), "dialect": r["SpeakerDialect"], "label": label(r),
-            "show": r["ShowName"], "split": split[r["ShowName"]], "gender": r["SpeakerGender"],
-            "text": r["ProcessedText"], "sada_csv": r["_csv"], "env": r["Environment"].split(" -- ")[0]}
+    return {
+        "id": r["SegmentID"],
+        "file": r["FileName"],
+        "start": float(r["SegmentStart"]),
+        "end": float(r["SegmentEnd"]),
+        "dialect": r["SpeakerDialect"],
+        "label": label(r),
+        "show": r["ShowName"],
+        "split": split[r["ShowName"]],
+        "gender": r["SpeakerGender"],
+        "text": r["ProcessedText"],
+        "sada_csv": r["_csv"],
+        "env": r["Environment"].split(" -- ")[0],
+    }
 
 
 def write_selection(root, name, out):
@@ -176,8 +186,10 @@ def cmd_select(root, args):
         pool = pool_for(by, c, args.per_show, rng)[: args.per_class]
         chosen += pool
         n = Counter(split[r["ShowName"]] for r in pool)
-        print(f"{c:22}{len(pool):>6} segments, {len({r['ShowName'] for r in pool}):>3} shows "
-              f"(train {n['train']}, valid {n['valid']}, test {n['test']})")
+        print(
+            f"{c:22}{len(pool):>6} segments, {len({r['ShowName'] for r in pool}):>3} shows "
+            f"(train {n['train']}, valid {n['valid']}, test {n['test']})"
+        )
     write_selection(root, "selection.jsonl", [row_out(r, split) for r in chosen])
 
 
@@ -199,8 +211,10 @@ def cmd_extra(root, args):
     for c in (*CLASSES, "Other"):
         pool = [r for r in chosen if label(r) == c]
         n = Counter(split[r["ShowName"]] for r in pool)
-        print(f"{c:22}{len(pool):>6} segments, {len({r['ShowName'] for r in pool}):>3} shows "
-              f"(train {n['train']}, valid {n['valid']}, test {n['test']})")
+        print(
+            f"{c:22}{len(pool):>6} segments, {len({r['ShowName'] for r in pool}):>3} shows "
+            f"(train {n['train']}, valid {n['valid']}, test {n['test']})"
+        )
     print(f"{len(new_shows)} shows not in the main selection")
     write_selection(root, "selection_extra.jsonl", [row_out(r, split) for r in chosen])
 
@@ -249,7 +263,9 @@ def cmd_cut(root, args):
                         d.setsampwidth(width)
                         d.setframerate(sr)
                         d.writeframes(frames)
-                manifest.append({**o, "audio_path": f"clips/{dest.name}", "duration_s": round(o["end"] - o["start"], 3)})
+                manifest.append(
+                    {**o, "audio_path": f"clips/{dest.name}", "duration_s": round(o["end"] - o["start"], 3)}
+                )
     name = args.selection.replace("selection", "clips")  # selection_extra.jsonl -> clips_extra.jsonl
     with open(root / name, "w", encoding="utf-8") as f:
         for m in manifest:

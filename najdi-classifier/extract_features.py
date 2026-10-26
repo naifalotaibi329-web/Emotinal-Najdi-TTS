@@ -48,7 +48,7 @@ def load_cache(path=CACHE):
 def update_cache(ids, paths, device="auto", path=CACHE, encoder=None):
     """Features for ids (computing only the missing ones) -> {layer: array in ids order}."""
     cache = load_cache(path)
-    todo = [(i, p) for i, p in zip(ids, paths) if i not in cache]
+    todo = [(i, p) for i, p in zip(ids, paths, strict=True) if i not in cache]
     if todo:
         enc, t0 = encoder or WhisperEncoder(ENCODER, device), time.time()
         print(f"{len(todo)} clips to extract ({len(cache)} cached) on {enc.device}", flush=True)
