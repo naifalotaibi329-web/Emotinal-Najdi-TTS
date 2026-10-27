@@ -1,6 +1,6 @@
 # testset/: held-out Najdi test set (task 0.4)
 
-Owner: Mohammed Alasiri (Naif Alotaibi helping, agreed with Mohammed). Protocol: `docs/evaluation-plan.md`
+Owner: Naif Alotaibi (took over from Mohammed Alasiri on 2026-10-27). Protocol: `docs/evaluation-plan.md`
 (0.3); manifest format: `docs/architecture.md` section 3.1.
 
 | File | What |
@@ -32,13 +32,22 @@ fixed voice reference per item, in the eval pipeline's format), `clips/` (16 kHz
 - Equal quota per show (no show above ~8%), ≤ 4 items per speaker, speakers taken alternately female /
   male; **one fixed reference per item**: another Clean clip of the same speaker and episode, 6–15 s.
 - **Native review** (keep / drop: not Najdi speech, poetry, music, wrong transcript) before freezing;
-  drops go in `DROPPED` with a reason, then the builder is rerun.
+  drops go in `DROPPED` with a reason. `select` ignores `DROPPED` (it still reproduces the reviewed
+  draft) and `cut` leaves the drops out, so no unreviewed item can enter the set.
 - **Not yet:** emotion labels (SADA has none; part C), `text_norm` (1.6), the 80 text-only marker
   sentences (part B, on the 3.1 branch).
 
 ## Frozen version
 
-Not frozen yet: Mohammed Alasiri reviews this draft before training starts. When frozen, record here the
-`test.jsonl` sha256 and never change the file; a new version gets a new hash and a worklog entry.
+**v1, frozen 2026-10-27** (Naif Alotaibi): draft 2 minus the 72 items in `DROPPED` (67 dropped in the
+native review, 5 not reviewed). Never change these files; a new version gets a new hash and a worklog entry.
 
-Draft 2 (2026-10-26): `test.jsonl` sha256 `c47b9e161315556428cf7aae8a75004325eecb485a03b3ea6a398843a3dbb15b` (245 items, before review).
+| File | Items | sha256 |
+|---|---|---|
+| `test.jsonl` | 173 | `1dce056b9afaac71773b2c9aa52ee283e2a66e48b441598cc971f1afd2a60ac7` |
+| `refs.jsonl` | 173 | `cdcb6160ddd05b3a54985b44872b5dc0dfe6650e2e0c13329ceec7cef8d76479` |
+
+16.6 min of speech, 74 speakers, 120 male / 53 female; drama 60, comedy 73, social 40. Two shows are
+thin after the review: «غلطة نوف» 8 items, «حديث المجالس» 4.
+
+Draft 2 (2026-10-26, before review): `test.jsonl` sha256 `c47b9e161315556428cf7aae8a75004325eecb485a03b3ea6a398843a3dbb15b` (245 items).

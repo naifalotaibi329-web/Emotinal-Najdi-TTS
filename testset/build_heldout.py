@@ -22,7 +22,8 @@ What the set is (docs/evaluation-plan.md, docs/architecture.md section 3.1):
 - Each item has one fixed voice reference: another Clean segment of the same speaker in the same episode,
   REF_MIN_S-REF_MAX_S long (refs.jsonl, the eval pipeline's reference format). Items without one are dropped.
 - A native speaker then reviews every item (keep / drop: not Najdi speech, poetry, music, wrong
-  transcript); drops go in DROPPED with a reason, and the set is frozen after that.
+  transcript); drops go in DROPPED with a reason. `select` ignores DROPPED, so it still reproduces the
+  reviewed draft; `cut` leaves the dropped items out (no redraw: every frozen item was reviewed).
 - emotion / emotion_src are null: SADA has no emotion labels; manual labels are a later 0.4 step.
   text_norm is null until the 1.6 normalizer exists.
 Source of record: Kaggle sdaiancai/sada2022 v23, CC BY-NC-SA 4.0.
@@ -65,7 +66,80 @@ TARGET = 240  # before the native review drops items
 MIN_S, MAX_S = 3.0, 12.0  # test items: long enough to judge, short enough for every TTS
 REF_MIN_S, REF_MAX_S = 6.0, 15.0  # voice references: long enough for zero-shot cloning
 PER_SPEAKER = 4
-DROPPED = {}  # sada segment id -> reason, from the native review (filled before freezing)
+DROPPED = {  # sada segment id -> reason, from the native review of draft 2 (2026-10-27)
+    "6k_v2ms_SBA_635_segmented_2-seg_27_910-31_430": "other (no detail recorded)",
+    "6k_v2ms_SBA_430_segmented_1-seg_181_960-187_070": "other (no detail recorded)",
+    "6k_v2ms_SBA_771_segmented_2-seg_104_520-109_320": "transcript does not match",
+    "6k_v2ms_SBA_1871_segmented_0-seg_66_620-72_130": "other (no detail recorded)",
+    "6k_v2ms_SBA_1871_segmented_0-seg_132_120-135_760": "other (no detail recorded)",
+    "6k_v2ms_SBA_311_segmented_0-seg_567_310-571_970": "other (no detail recorded)",
+    "6k_v2ms_SBA_246_segmented_2-seg_214_110-222_270": "other (no detail recorded)",
+    "6k_v2ms_SBA_1871_segmented_0-seg_313_850-322_960": "other (no detail recorded)",
+    "6k_v2ms_SBA_1871_segmented_0-seg_359_200-364_820": "other (no detail recorded)",
+    "6k_v2ms_SBA_482_segmented_0-seg_583_240-587_770": "other (no detail recorded)",
+    "6k_v2ms_SBA_482_segmented_0-seg_355_710-366_160": "other (no detail recorded)",
+    "6k_v2ms_SBA_482_segmented_0-seg_323_750-332_050": "other (no detail recorded)",
+    "6k_v2ms_SBA_311_segmented_0-seg_471_590-475_160": "music or noise",
+    "6k_v2ms_SBA_227_segmented_1-seg_43_420-46_480": "music or noise",
+    "6k_v_SBA_1352_1-seg_334_990-340_480": "other (no detail recorded)",
+    "6k_v_SBA_1352_1-seg_232_650-235_800": "other (no detail recorded)",
+    "6k_v_SBA_1352_1-seg_142_050-145_840": "other (no detail recorded)",
+    "6k_v_SBA_334_4-seg_278_540-282_220": "other (no detail recorded)",
+    "6k_v_SBA_334_4-seg_232_670-235_850": "other (no detail recorded)",
+    "6k_v_SBA_1352_2-seg_153_170-157_740": "other (no detail recorded)",
+    "6k_v_SBA_1635_1-seg_168_980-172_270": "not reviewed before the freeze",
+    "6k_v_SBA_589_2-seg_24_210-30_140": "other (no detail recorded)",
+    "6k_v_SBA_691_2-seg_180_741-184_641": "not reviewed before the freeze",
+    "6k_v_SBA_589_0-seg_373_470-378_090": "other (no detail recorded)",
+    "6k_v_SBA_589_0-seg_399_150-406_170": "other (no detail recorded)",
+    "6k_v_SBA_844_3-seg_313_930-317_240": "other (no detail recorded)",
+    "6k_v_SBA_844_3-seg_285_610-289_140": "other (no detail recorded)",
+    "6k_v_SBA_1590_2-seg_554_340-557_700": "other (no detail recorded)",
+    "6k_v_SBA_589_2-seg_18_340-24_150": "other (no detail recorded)",
+    "6k_v_SBA_1590_0-seg_206_710-211_050": "other (no detail recorded)",
+    "6k_v_SBA_853_0-seg_294_430-302_580": "other (no detail recorded)",
+    "6k_v_SBA_710_1-seg_149_830-154_430": "other (no detail recorded)",
+    "6k_v_SBA_853_0-seg_3_580-13_360": "other (no detail recorded)",
+    "6k_v_SBA_1418_1-seg_127_660-131_600": "other (no detail recorded)",
+    "6k_v_SBA_468_0-seg_561_850-565_800": "other (no detail recorded)",
+    "6k_v_SBA_1617_1-seg_174_300-178_260": "other (no detail recorded)",
+    "6k_v_SBA_1617_1-seg_295_180-298_320": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA_788_0-seg_493_846-505_170": "other (no detail recorded)",
+    "6k_v_SBA_788_0-seg_484_817-490_067": "other (no detail recorded)",
+    "6k_v_SBA_1092_1-seg_11_800-17_470": "other (no detail recorded)",
+    "6k_v2ms_SBA_1028_segmented_1-seg_232_520-237_320": "not reviewed before the freeze",
+    "6k_v_SBA_1472_1-seg_329_362-333_195": "transcript does not match",
+    "6k_v_SBA_1472_1-seg_157_460-169_292": "other (no detail recorded)",
+    "6k_v_SBA_1472_1-seg_87_944-93_678": "other (no detail recorded)",
+    "6k_v_SBA_306_0-seg_537_650-545_600": "other (no detail recorded)",
+    "6k_SBA_58_1-seg_50_550-57_120": "not reviewed before the freeze",
+    "6k_SBA_59_1-seg_278_839-282_059": "other (no detail recorded)",
+    "6k_SBA_59_1-seg_282_659-286_099": "transcript does not match",
+    "6k_SBA_61_2-seg_81_330-88_650": "not Najdi speech (MSA, presenter)",
+    "6k_SBA_61_2-seg_91_840-100_110": "not Najdi speech (MSA, presenter)",
+    "6k_SBA_58_2-seg_72_152-75_885": "not reviewed before the freeze",
+    "6k_v_SBA_49_1-seg_135_999-141_599": "other (no detail recorded)",
+    "6k_v_SBA_49_1-seg_51_204-55_204": "other (no detail recorded)",
+    "6k_v_SBA_49_1-seg_315_835-321_730": "transcript does not match",
+    "6k_v_SBA_49_1-seg_527_190-531_340": "other (no detail recorded)",
+    "6k_v_SBA3_2427_2-seg_405_210-413_000": "transcript does not match",
+    "6k_v_SBA3_2514_3-seg_110_830-116_360": "music or noise",
+    "6k_v_SBA3_2736_0-seg_318_650-324_620": "other (no detail recorded)",
+    "6k_v_SBA3_2736_0-seg_90_710-102_590": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2416_0-seg_559_780-564_390": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2416_0-seg_530_900-536_180": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2416_0-seg_317_460-320_890": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2416_0-seg_551_300-558_990": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2427_0-seg_78_290-83_400": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2427_0-seg_90_090-93_780": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2427_0-seg_248_110-253_630": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2427_0-seg_95_260-103_010": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2416_2-seg_98_360-102_120": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA3_2416_2-seg_357_460-360_640": "transcript does not match",
+    "6k_v_SBA3_2428_0-seg_505_150-511_230": "not Najdi speech (MSA, presenter)",
+    "6k_v_SBA2_2346_2-seg_18_500-21_990": "poetry or recitation",
+    "6k_v_SBA2_2034_2-seg_216_720-221_770": "not Najdi speech (MSA, presenter)",
+}
 SEED = 4
 
 
@@ -135,7 +209,7 @@ def cmd_select(root, args):
         raise SystemExit(f"shows not found in the SADA metadata: {sorted(missing)}")
     by_speaker, per_show = defaultdict(list), defaultdict(list)
     for r in all_rows:
-        if clean(r, MIN_S, REF_MAX_S) and r["SegmentID"] not in DROPPED:
+        if clean(r, MIN_S, REF_MAX_S):
             by_speaker[r["_speaker"]].append(r)
     for spk in sorted(by_speaker):
         per_show[ALIAS[by_speaker[spk][0]["ShowName"]]].append(spk)
@@ -240,6 +314,8 @@ def cmd_cut(root, args):
     out_dir.mkdir(parents=True, exist_ok=True)
     test, refs, missing = [], [], 0
     for o in selection(root):
+        if o["segment"] in DROPPED:
+            continue
         src, ref_src = root / "audio" / o["file"], root / "audio" / o["ref_file"]
         if not (src.exists() and ref_src.exists()):
             missing += 1
