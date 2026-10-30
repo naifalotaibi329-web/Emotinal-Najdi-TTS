@@ -47,6 +47,15 @@ native review, 5 not reviewed). Never change these files; a new version gets a n
 | `test.jsonl` | 173 | `1dce056b9afaac71773b2c9aa52ee283e2a66e48b441598cc971f1afd2a60ac7` |
 | `refs.jsonl` | 173 | `cdcb6160ddd05b3a54985b44872b5dc0dfe6650e2e0c13329ceec7cef8d76479` |
 
+**Download (private, team only):** Hugging Face dataset
+[`nsa01n/najdi-heldout-test`](https://huggingface.co/datasets/nsa01n/najdi-heldout-test) holds exactly these
+two files, the 247 clips they use (items and references) and `exclusion.json`:
+
+```bash
+hf download nsa01n/najdi-heldout-test --repo-type dataset --local-dir outputs/heldout
+shasum -a 256 outputs/heldout/test.jsonl outputs/heldout/refs.jsonl   # must match the table
+```
+
 16.6 min of speech, 74 speakers, 120 male / 53 female; drama 60, comedy 73, social 40. Two shows are
 thin after the review: «غلطة نوف» 8 items, «حديث المجالس» 4.
 
