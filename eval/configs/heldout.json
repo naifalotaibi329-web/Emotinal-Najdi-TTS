@@ -1,7 +1,7 @@
 {
   "name": "heldout",
-  "reportable": false,
-  "_note": "0.4 draft set (not frozen): set reportable to true only after 0.4 records the frozen test.jsonl sha256",
+  "reportable": true,
+  "_note": "0.4 held-out set v1, frozen 2026-10-27: test.jsonl sha256 1dce056b9afaac71773b2c9aa52ee283e2a66e48b441598cc971f1afd2a60ac7 (173 items, testset/README.md on the 0.4 branch)",
   "test_manifest": "outputs/heldout/test.jsonl",
   "references": "outputs/heldout/refs.jsonl",
   "audio_root": "outputs/heldout",
