@@ -5,7 +5,9 @@
 *.key
 
 # Data, audio, model weights (store on HF Hub / shared drive, link in the worklog)
-data/
+data/*
+!data/*.py
+!data/README.md
 datasets/
 checkpoints/
 outputs/

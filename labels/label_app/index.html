@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SADA Najdi Labels</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>SADA Najdi labels</h1>
+    <p>Task 1.1 dialect check · emotion for 1.3 · saves on every click to <code>outputs/labels/</code></p>
+  </div>
+  <div class="who" id="who" hidden>
+    <span id="who-name"></span>
+    <span class="count" id="count"></span>
+    <button type="button" id="switch" class="link">change annotator</button>
+  </div>
+</header>
+
+<main>
+  <section id="login" class="panel" hidden>
+    <h2>Who is labeling?</h2>
+    <p>Your labels are saved under your name, so two people can label the same clips and we can measure
+      agreement. Use the same name every time.</p>
+    <form id="login-form">
+      <input id="name" autocomplete="name" placeholder="e.g. Naif Alotaibi" pattern="[A-Za-z][A-Za-z .'\-]{0,39}" required>
+      <button type="submit" class="primary">Start</button>
+    </form>
+  </section>
+
+  <section id="work" hidden>
+    <div class="bar"><div id="progress"></div></div>
+
+    <article class="card" id="card">
+      <div class="meta">
+        <span id="meta"></span>
+        <span id="pos"></span>
+      </div>
+      <audio id="audio" controls preload="auto"></audio>
+      <p class="text" dir="rtl" lang="ar" id="text"></p>
+
+      <fieldset>
+        <legend>1 · Dialect <span class="hint">how it sounds, not only the words</span></legend>
+        <div class="choices" id="dialect"></div>
+        <div class="choices sub" id="saudi" hidden></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>2 · Emotion <span class="hint">the speaker's tone in this clip</span></legend>
+        <div class="choices" id="emotion"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>3 · Audio problems <span class="hint">tick any that apply; none = fine</span></legend>
+        <div class="choices" id="issues"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>4 · Transcript</legend>
+        <div class="choices" id="transcript"></div>
+        <textarea id="fix" dir="rtl" lang="ar" rows="2" placeholder="اكتب النص الصحيح كما قيل" hidden></textarea>
+      </fieldset>
+
+      <input id="note" placeholder="Note (optional)">
+
+      <div class="nav">
+        <button type="button" id="prev">← Previous</button>
+        <button type="button" id="next-todo" class="link">Next unlabeled</button>
+        <button type="button" id="next" class="primary">Next →</button>
+      </div>
+    </article>
+
+    <details class="keys">
+      <summary>Keyboard shortcuts</summary>
+      <p><kbd>Space</kbd> play / pause · <kbd>R</kbd> replay ·
+        Dialect <kbd>N</kbd> Najdi <kbd>S</kbd> other Saudi <kbd>M</kbd> MSA <kbd>A</kbd> non-Saudi <kbd>U</kbd> unclear ·
+        Emotion <kbd>1</kbd> neutral <kbd>2</kbd> happy <kbd>3</kbd> sad <kbd>4</kbd> angry <kbd>5</kbd> other <kbd>6</kbd> unclear ·
+        <kbd>T</kbd> transcript OK <kbd>W</kbd> wrong ·
+        <kbd>→</kbd> / <kbd>Enter</kbd> next <kbd>←</kbd> previous.
+        Shortcuts are off while you type in a text box.</p>
+    </details>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
