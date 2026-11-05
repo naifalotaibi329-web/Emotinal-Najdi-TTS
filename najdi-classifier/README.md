@@ -14,6 +14,7 @@ Najdi vs other Saudi dialects needs the marker test set (proposal option B) or t
 | `sada_fetch.py` | On the storage server (standard library only): SADA metadata, selection, episode download, segment cutting |
 | `najdi_classifier.ipynb` | Features, 5-class negative result, model comparison by show-grouped CV, test on unseen shows, sanity check on TTS outputs, saves the model |
 | `extract_features.py` | Whisper-encoder features, cached in `features.npz`; extracts only missing clips (GPU: minutes) |
+| `listen.py` | Live check: speak into the microphone (or pass audio files), prints P(dialect); `--once` for one take after a countdown |
 | `najdi_score.py` | Whisper-encoder features, the `LayerWeightedMLP` neural head, `DialectScorer`; shared by the notebook and `eval/metrics.py` |
 
 ## 1. Data (storage server)
