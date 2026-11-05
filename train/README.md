@@ -10,6 +10,8 @@ differs. Change a value in `base.yaml` only before both runs, and log why in the
 | `habibi_finetune.py` | Habibi-TTS Specialized SAU (F5-TTS v1 Base) fine-tune with F5's Trainer, per stage; resumes from `model_last.pt` |
 | `habibi_check.py` | After a stage: synthesizes training and dev sentences from a checkpoint (EMA or raw weights, or base Habibi) |
 | `habibi_colab.ipynb` | Self-contained Colab notebook: settings → download → discovery → train a stage → check it → export |
+| `vast_setup.sh` | One-time setup of a rented GPU machine (vast.ai): venv with the pinned packages, dataset, Habibi checkpoint |
+| `vast_stage.sh` | Runs one stage in the background on that machine (`overfit` / `small` / `full`), or `--check` after it |
 | `build_colab.py` | Generates `habibi_colab.ipynb` from the four files above; rebuild after changing any of them |
 
 ## The ladder: overfit → small → full
@@ -22,7 +24,21 @@ differs. Change a value in `base.yaml` only before both runs, and log why in the
 
 Only `full` counts for RQ2. The stages share `base.yaml`, so its fingerprint covers them all.
 
-## Habibi on Colab
+## Habibi on vast.ai (the way we run it)
+
+```bash
+scp -P <port> -r train root@<host>:/workspace/najdi/                # from the repo root on the Mac
+ssh -p <port> root@<host>
+huggingface-cli login                                               # yourself: read access to the dataset
+bash /workspace/najdi/train/vast_setup.sh                           # once
+bash /workspace/najdi/train/vast_stage.sh overfit                   # then: tail -f /workspace/runs/overfit/train.log
+bash /workspace/najdi/train/vast_stage.sh overfit --check           # samples in /workspace/runs/overfit/check/
+scp -P <port> -r root@<host>:/workspace/runs/overfit/check outputs/train-checks/overfit   # listen on the Mac
+```
+
+Then `small` and `full` the same way. Rent an 80 GB GPU (H100 / A100 80 GB): `batch_frames` is sized for it.
+
+## Habibi on Colab (alternative)
 
 The notebook is self-contained: the **Settings** cell holds `base.yaml`, and the training code is
 embedded, so nothing is cloned on Colab. Upload `train/habibi_colab.ipynb` to Colab, set the runtime to
