@@ -2,6 +2,7 @@
 
   python train/habibi_check.py --run <run_dir> [--ckpt model_last.pt] [--weights ema|model] [--n 3]
   python train/habibi_check.py --run <run_dir> --ckpt base        # the untrained Habibi SAU, for comparison
+  python train/habibi_check.py --run <run_dir> --ids drm_001508,drm_005074   # plus chosen clips
 
 Synthesizes --n training sentences (memorization: after the overfit stage they should sound like the
 originals) and --n dev sentences (never trained on: generalization) with one fixed reference clip from
@@ -36,6 +37,7 @@ def main():
     ap.add_argument("--n", type=int, default=3)
     ap.add_argument("--config", default=HERE / "base.yaml", type=Path)
     ap.add_argument("--nfe", type=int, default=32)
+    ap.add_argument("--ids", default="", help="extra clip ids, comma-separated")
     args = ap.parse_args()
 
     import soundfile as sf
@@ -53,6 +55,8 @@ def main():
     items = [("train", i) for i in split["train"] if i != ref["id"]][: args.n] + [("dev", i) for i in split["dev"]][
         : args.n
     ]
+    for i in filter(None, args.ids.split(",")):
+        items.append(("train" if i in split["train"] else "dev", i))
 
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     ckpt = (
