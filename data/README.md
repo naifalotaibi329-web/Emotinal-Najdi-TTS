@@ -15,7 +15,7 @@ python3 data/sada_najdi.py select --root outputs/sada-full                # funn
 python3 data/sada_najdi.py audio  --root outputs/sada-full --workers 64   # resumable
 python3 data/sada_najdi.py cut    --root outputs/sada-full                # najdi/clips/*.wav
 najdi-classifier/.venv/bin/python data/sada_najdi.py quality --root outputs/sada-full   # SQUIM, needs torch
-python3 data/sada_najdi.py final  --root outputs/sada-full --hours 25     # najdi/manifest.jsonl
+python3 data/sada_najdi.py final  --root outputs/sada-full --hours 28.7   # najdi/manifest.jsonl (= 2.3 hours, RQ2)
 ```
 
 - Najdi, single speaker, a transcript, 2–20 s, Clean or Noisy audio; nothing from the 0.4 held-out set
