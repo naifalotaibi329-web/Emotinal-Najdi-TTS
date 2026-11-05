@@ -41,7 +41,14 @@ synthetic Najdi set** (task 1.2, `nsa01n/najdi-synthetic-dr-mohammed`, private).
 settings and training code are in this notebook; nothing is cloned.
 
 **Steps:** 1 setup → 2 settings → 3 download the data → 4 discovery (check the data before paying for
-training) → 5 prepare → 6 smoke run → 7 training → 8 after training.
+training) → 5 train a stage → 6 check the stage → 7 export.
+
+**Iterate up the ladder** (section 5, one variable `STAGE`):
+1. `overfit`: 32 clips, a few minutes. The model must memorize them: loss falls steeply and the training
+   sentences in section 6 sound like the originals. If not, the pipeline is broken; fix it here, cheaply.
+2. `small`: ~2 h with the full-run settings, well under an hour. Training sentences improve, dev
+   sentences (never trained on) sound like the Dr. Mohammed voice and stay intelligible.
+3. `full`: all 28.7 h, the RQ2 run (hours). Only this stage counts for the comparison with 2.2.
 
 **Rules this notebook keeps (RQ2, `docs/architecture.md` §5):**
 - Every training setting is in the **Settings** cell, the same values as Training #1 (2.2, natural data).
@@ -51,8 +58,9 @@ training) → 5 prepare → 6 smoke run → 7 training → 8 after training.
 - Never train on the 0.4 held-out set. This data is synthetic, so there is no overlap; 2.2 checks it in 1.1.
 
 **Runtime:** Colab Pro+ with an **H100 (80 GB)** or A100. *Runtime → Change runtime type → H100*.
-Checkpoints go to Google Drive, so a disconnect loses at most `last_every` (500) updates: **run all
-cells again and the training cell resumes** from `model_last.pt`.
+The `full` stage writes to Google Drive, so a disconnect loses at most `last_every` (500) updates: **run
+all cells again and the training cell resumes** from `model_last.pt`. `overfit` and `small` use the fast
+local disk (they are quick to redo).
 
 **Secret** (key icon in the left bar, *Notebook access* on): `HF_TOKEN`, with read access to the dataset.
 The notebook never prints it.
@@ -69,7 +77,7 @@ import shutil
 print("disk free on /content:", shutil.disk_usage("/content").free // 2**30, "GB")
 """)
 code(r"""
-# Paths. RUN_DIR is on Google Drive (survives disconnects); the audio stays on the fast local disk.
+# Paths. The full run goes to Google Drive (survives disconnects); everything else stays on the fast local disk.
 import os
 
 from google.colab import drive, userdata
@@ -79,10 +87,13 @@ drive.mount("/content/drive")
 DATASET = "nsa01n/najdi-synthetic-dr-mohammed"
 CODE_DIR = "/content/najdi_train"
 DATA_DIR = "/content/data/drmohammed"
-RUN_DIR = "/content/drive/MyDrive/najdi-tts/2.3-synthetic-habibi"
+RUN_DIRS = {  # one folder per stage
+    "overfit": "/content/runs/overfit",
+    "small": "/content/runs/small",
+    "full": "/content/drive/MyDrive/najdi-tts/2.3-synthetic-habibi",
+}
 MANIFEST = f"{DATA_DIR}/data/train/metadata.jsonl"
 os.makedirs(f"{CODE_DIR}/train", exist_ok=True)
-os.makedirs(RUN_DIR, exist_ok=True)
 print("Drive free:", shutil.disk_usage("/content/drive/MyDrive").free // 2**30, "GB")
 """)
 code(r"""
@@ -113,16 +124,17 @@ import yaml
 CFG_PATH = f"{CODE_DIR}/train/base.yaml"
 CFG = yaml.safe_load(open(CFG_PATH))
 print("settings fingerprint (sha256 of base.yaml):", hashlib.sha256(open(CFG_PATH, "rb").read()).hexdigest()[:16])
-print(yaml.safe_dump({k: CFG[k] for k in ("seed", "data", "habibi")}, sort_keys=False, allow_unicode=True))
+print(yaml.safe_dump({k: CFG[k] for k in ("seed", "data", "habibi", "stages")}, sort_keys=False, allow_unicode=True))
 """)
 md(r"""
 ### Training code
 
-Copied from the repo (`train/prepare_data.py`, `train/habibi_finetune.py`). Run these cells; no need to
-read or edit them.
+Copied from the repo (`train/prepare_data.py`, `train/habibi_finetune.py`, `train/habibi_check.py`).
+Run these cells; no need to read or edit them.
 """)
 writefile("prepare_data.py", "From the repo: train/prepare_data.py")
 writefile("habibi_finetune.py", "From the repo: train/habibi_finetune.py")
+writefile("habibi_check.py", "From the repo: train/habibi_check.py")
 
 md("## 3 · Download the data")
 code(r"""
@@ -139,6 +151,8 @@ Look at the data before training: size, lengths, speaking rate, text, audio leve
 vocabulary covers every character. Anything odd here is cheaper to fix now than after 10 GPU hours.
 """)
 code(r"""
+import json
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -260,76 +274,136 @@ print(f"{frames / 1e6:.1f} M mel frames · batch {h['batch_frames']} frames ≈ 
       f"~{per_epoch:.0f} updates per pass · max_updates {h['max_updates']:,} ≈ {h['max_updates'] / per_epoch:.0f} passes")
 """)
 
-md("## 5 · Prepare")
-code(r"""
-# Fixed-seed dev split (not trained on), F5-TTS arrow files, vocab coverage. Same script as 2.2.
-!cd {CODE_DIR} && python train/prepare_data.py --manifest {MANIFEST} --out {RUN_DIR}
-""")
-
 md(r"""
-## 6 · Smoke run
+## 5 · Train a stage
 
-A short run on 200 clips into a scratch folder (not Drive): catches install or memory errors in two minutes
-instead of after the full run starts. It also shows the speed, used below to check the 12-hour budget.
+Set `STAGE`, then run the cells below. Start with `overfit`; move up only when section 6 looks right.
 """)
 code(r"""
-SMOKE = "/content/smoke"
-!rm -rf {SMOKE}
-!cd {CODE_DIR} && python train/prepare_data.py --manifest {MANIFEST} --out {SMOKE} --limit 200 > /dev/null
-!cd {CODE_DIR} && python train/habibi_finetune.py --run {SMOKE} --max-updates 30 --logger none 2>&1 | tail -15
-!nvidia-smi --query-gpu=memory.used,memory.total --format=csv
-""")
+STAGE = "overfit"  # overfit -> small -> full
 
-md(r"""
-## 7 · Training
-
-- **Memory:** `base.yaml` sets `batch_frames: 25600`, sized for an 80 GB H100 (with room for XTTS beside
-  it). On a 40 GB A100 it may run out of memory; if so, stop and lower it in `base.yaml` (RQ2: 2.2 uses
-  the same value, log it in the worklog).
-- **Time:** the plan printed at the start gives the total updates. Check the speed in the progress bar
-  after a few minutes: updates/s × 3600 × hours left must reach the total. If not, the last checkpoint
-  is still usable; record the update count it reached, and 2.2 stops at the same update.
-- **Disconnects:** run all cells again (the data comes back from Hugging Face); this cell resumes.
+RUN = RUN_DIRS[STAGE]
+S = {**CFG["habibi"], **{k: v for k, v in CFG["stages"][STAGE].items() if k not in ("clips", "hours")}}
+print(f"stage {STAGE} -> {RUN}")
+print({k: S[k] for k in ("learning_rate", "warmup_updates", "max_updates", "batch_frames", "save_every")})
 """)
 code(r"""
-# Keep as many 5.4 GB checkpoints as Drive can hold (storage only; the run is the same either way)
-free_gb = shutil.disk_usage("/content/drive/MyDrive").free / 2**30
-KEEP = int(max(1, min(CFG["habibi"]["keep_last"], (free_gb - 15) // 5.5)))
-print(f"Drive free {free_gb:.0f} GB -> keep the last {KEEP} numbered checkpoints (+ model_last.pt)")
+# Data for this stage: fixed-seed subset, dev split, F5 arrow files (reused if already prepared for this stage)
+summary_path = f"{RUN}/data/summary.json"
+if os.path.exists(summary_path) and json.load(open(summary_path))["stage"] == STAGE:
+    print("already prepared:", json.load(open(summary_path))["train_clips"], "training clips")
+else:
+    !cd {CODE_DIR} && python train/prepare_data.py --manifest {MANIFEST} --out {RUN} --stage {STAGE} | tail -14
+""")
+code(r"""
+# Keep as many 5.4 GB checkpoints as the disk can hold (storage only; the run is the same either way)
+disk = "/content/drive/MyDrive" if RUN.startswith("/content/drive") else "/content"
+free_gb = shutil.disk_usage(disk).free / 2**30
+KEEP = int(max(1, min(S["keep_last"], (free_gb - 15) // 5.5)))
+print(f"{disk}: {free_gb:.0f} GB free -> keep the last {KEEP} numbered checkpoints (+ model_last.pt)")
 %load_ext tensorboard
-%tensorboard --logdir {RUN_DIR}/habibi/runs
+%tensorboard --logdir {RUN}/habibi/runs
 """)
 code(r"""
-# The full run (hours). Output also goes to train.log on Drive.
-!cd {CODE_DIR} && python train/habibi_finetune.py --run {RUN_DIR} --keep-last {KEEP} 2>&1 | tee -a {RUN_DIR}/habibi/train.log
+# Train. overfit: minutes; small: well under an hour; full: hours. Output also goes to train.log.
+# Rerun this cell after a disconnect: it resumes from model_last.pt (same stage, same settings).
+!cd {CODE_DIR} && python train/habibi_finetune.py --run {RUN} --stage {STAGE} --keep-last {KEEP} 2>&1 | tee -a {RUN}/train.log
 """)
 
-md("## 8 · After training")
+md(r"""
+## 6 · Check the stage
+
+**Loss:** F5 trains with flow matching, so the loss is noisy and never reaches 0; look at the smoothed
+trend. **Listen:** training sentences (memorization) and dev sentences (never trained on), each next to
+the original, plus the untrained Habibi for comparison.
+
+What to expect: *overfit*: training sentences close to the originals (with `model` weights especially);
+*small* and *full*: dev sentences in the Dr. Mohammed voice, clear Najdi, no skipped or repeated words.
+""")
 code(r"""
-# Checkpoints and the audio samples F5 writes at each saved checkpoint
-!ls -lh {RUN_DIR}/habibi/ckpts
+# Loss curve from the TensorBoard log
 import glob
 
-for p in sorted(glob.glob(f"{RUN_DIR}/habibi/ckpts/samples/*_gen.wav"))[-3:]:
-    print(os.path.basename(p))
-    display(Audio(p))
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
+events = sorted(glob.glob(f"{RUN}/habibi/runs/**/events.out.tfevents.*", recursive=True))
+steps, loss = [], []
+for e in events:
+    acc = EventAccumulator(e, size_guidance={"scalars": 0})
+    acc.Reload()
+    if "loss" in acc.Tags()["scalars"]:
+        for ev in acc.Scalars("loss"):
+            steps.append(ev.step)
+            loss.append(ev.value)
+if loss:
+    curve = pd.Series(loss, index=steps).sort_index()
+    curve = curve[~curve.index.duplicated(keep="last")]
+    smooth = curve.ewm(alpha=0.02).mean()
+    fig, ax = plt.subplots(figsize=(9, 3.4))
+    ax.plot(curve.index, curve.values, color=GRID, linewidth=1)
+    ax.plot(smooth.index, smooth.values, color=BLUE, linewidth=2)
+    ax.set(
+        title=f"Training loss, stage {STAGE} (smoothed {smooth.iloc[0]:.3f} -> {smooth.iloc[-1]:.3f})",
+        xlabel="update",
+        ylabel="loss",
+    )
+    plt.tight_layout()
+else:
+    print("no loss logged yet")
 """)
 code(r"""
-# Export the EMA weights of one checkpoint as safetensors (1.35 GB, what inference loads)
+# Synthesize with the latest checkpoint (EMA and raw weights) and with the untrained Habibi
+import subprocess
+
+CKPT = "model_last.pt"  # or a numbered model_<update>.pt
+for extra in (["--ckpt", CKPT, "--weights", "ema"], ["--ckpt", CKPT, "--weights", "model"], ["--ckpt", "base"]):
+    r = subprocess.run(
+        ["python", "train/habibi_check.py", "--run", RUN, "--n", "3", *extra], cwd=CODE_DIR, capture_output=True, text=True
+    )
+    print(" ".join(extra), "->", "ok" if r.returncode == 0 else "FAILED")
+    if r.returncode:
+        print(r.stderr[-3000:])
+""")
+code(r"""
+# Listen: original, then each model
+from IPython.display import Audio, display
+
+outs = {
+    name: json.load(open(f"{RUN}/check/{name}/index.json"))
+    for name in (f"{CKPT[:-3]}_ema", f"{CKPT[:-3]}_model", "base")
+    if os.path.exists(f"{RUN}/check/{name}/index.json")
+}
+first = next(iter(outs.values()))
+print("reference clip:", first["reference"]["text"])
+display(Audio(first["reference"]["audio"]))
+for k, item in enumerate(first["items"]):
+    print(f"\n[{item['split']}] {item['text']}\n  original")
+    display(Audio(item["original"]))
+    for name, idx in outs.items():
+        print(f"  {name}")
+        display(Audio(idx["items"][k]["output"]))
+""")
+
+md(r"""
+## 7 · Export (full stage)
+
+Exports the EMA weights of one checkpoint as safetensors (1.35 GB, the same layout as Habibi's released
+file), for inference and for scoring on the 0.4 held-out set with the 3.1 pipeline (in the repo).
+""")
+code(r"""
 from safetensors.torch import save_file
 
 CKPT = "model_last.pt"  # or a numbered model_<update>.pt
-ck = torch.load(f"{RUN_DIR}/habibi/ckpts/{CKPT}", map_location="cpu", weights_only=True)
+ck = torch.load(f"{RUN}/habibi/ckpts/{CKPT}", map_location="cpu", weights_only=True)
 # same layout as Habibi's released model_200000.safetensors: "ema_model.*" keys, without the EMA counters
 ema = {k: v for k, v in ck["ema_model_state_dict"].items() if k not in ("initted", "step")}
-out = f"{RUN_DIR}/habibi/export_{CKPT.replace('.pt', '')}_update{ck.get('update', 'na')}.safetensors"
+out = f"{RUN}/habibi/export_{STAGE}_{CKPT.replace('.pt', '')}_update{ck.get('update', 'na')}.safetensors"
 save_file(ema, out)
 print(out, f"{os.path.getsize(out) / 2**30:.2f} GB")
 """)
 md(r"""
-Next (in the repo): score the exported checkpoint on the 0.4 held-out set with the 3.1 pipeline,
-record the update count, loss and scores in `docs/worklog/2.3.md`, and keep the export in a private
-Hugging Face model repo (never in git).
+Record in `docs/worklog/2.3.md`: stage, settings fingerprint, GPU, speed (updates/s), updates reached,
+loss, what the samples sound like, and where the export is (private Hugging Face model repo, never git).
 """)
 
 nb = nbf.v4.new_notebook()
