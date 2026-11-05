@@ -1,0 +1,39 @@
+# Shared training config for 2.2 (natural Najdi) and 2.3 (synthetic Najdi) — RQ2.
+# docs/architecture.md section 5: both runs use THIS file unchanged; only the training manifest differs
+# (train/prepare_data.py --manifest ...). Change a value here only before both runs, and log why in the
+# worklog of the task that changed it.
+
+seed: 7
+
+data:
+  dev_clips: 200            # fixed-seed held-out clips per run (checkpoint choice, sample audio); not trained on
+  min_s: 1.0                # clips outside this length are skipped (XTTS max is ~11.6 s at 22.05 kHz)
+  max_s: 11.5
+  text: raw                 # raw transcript; the 1.6 normalizer does not exist yet, so 2.2 must also use raw
+
+habibi:                     # F5-TTS v1 Base architecture, fine-tuned from Habibi-TTS Specialized SAU
+  init: hf://SWivid/Habibi-TTS/Specialized/SAU/model_200000.safetensors
+  vocab: hf://SWivid/Habibi-TTS/Specialized/SAU/vocab.txt
+  learning_rate: 1.0e-5
+  warmup_updates: 1000
+  max_updates: 40000        # the LR schedule decays to 0 over these; 2.2 must use the same number
+  batch_frames: 25600       # mel frames per batch (24 kHz, hop 256: ~273 s of audio); fits an 80 GB H100 next to XTTS
+  max_samples: 64
+  grad_accumulation: 1
+  max_grad_norm: 1.0
+  precision: bf16           # CUDA only; fp32 elsewhere (smoke tests)
+  save_every: 5000          # numbered checkpoints (model + EMA + optimizer, ~5.4 GB each)
+  keep_last: 4
+  last_every: 500           # model_last.pt, for resuming after an interruption
+
+xtts:                       # XTTS-v2 GPT fine-tune (Coqui recipe TTS/demos/xtts_ft_demo/utils/gpt_train.py)
+  init: https://huggingface.co/coqui/XTTS-v2/resolve/main/
+  language: ar
+  learning_rate: 5.0e-6
+  batch_size: 32
+  grad_accumulation: 8      # effective batch 256 (the recipe recommends batch * accumulation >= 252)
+  epochs: 30
+  save_step: 1000           # in batches
+  keep_last: 3
+  max_wav_s: 11.6           # recipe default (255995 samples at 22.05 kHz)
+  max_text_tokens: 200
