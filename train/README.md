@@ -29,7 +29,7 @@ Only `full` counts for RQ2. The stages share `base.yaml`, so its fingerprint cov
 ```bash
 scp -P <port> -r train root@<host>:/workspace/najdi/                # from the repo root on the Mac
 ssh -p <port> root@<host>
-huggingface-cli login                                               # yourself: read access to the dataset
+/workspace/venv/bin/hf auth login     # after vast_setup.sh made the venv; yourself, read access
 bash /workspace/najdi/train/vast_setup.sh                           # once
 bash /workspace/najdi/train/vast_stage.sh overfit                   # then: tail -f /workspace/runs/overfit/train.log
 bash /workspace/najdi/train/vast_stage.sh overfit --check           # samples in /workspace/runs/overfit/check/
