@@ -84,6 +84,7 @@ from huggingface_hub import hf_hub_download
 from omegaconf import OmegaConf
 
 COMPARE_BASE = True  # @param {type:"boolean"}
+FULL_PRECISION = True  # @param {type:"boolean"}
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 REPO = "nsa01n/habibi-tts-najdi-synthetic"
@@ -92,7 +93,9 @@ vocab = hf_hub_download(REPO, "vocab.txt")  # = Habibi SAU's vocab, unchanged
 
 
 def load(ckpt):
-    return load_model(DiT, arch, ckpt, mel_spec_type="vocos", vocab_file=vocab, device=device)
+    model = load_model(DiT, arch, ckpt, mel_spec_type="vocos", vocab_file=vocab, device=device)
+    # F5 switches Colab GPUs to float16 by itself; full precision (float32) is what the Mac checks used
+    return model.float() if FULL_PRECISION else model
 
 
 models = {"fine-tuned": load(hf_hub_download(REPO, "model_40290_ema.safetensors"))}
@@ -101,7 +104,8 @@ if COMPARE_BASE:
         str(cached_path("hf://SWivid/Habibi-TTS/Specialized/SAU/model_200000.safetensors"))
     )
 vocoder = load_vocoder(vocoder_name="vocos", device=device)
-print("loaded:", ", ".join(models))
+known = {line.rstrip("\n") for line in open(vocab, encoding="utf-8")}  # the characters the model can read
+print("loaded:", ", ".join(f"{k} ({next(m.parameters()).dtype})" for k, m in models.items()))
 """)
 
 md(r"""
@@ -136,8 +140,11 @@ display(Audio(ref_audio))
 md(r"""
 ## 5. One phrase
 
-Change `TEXT` and run the cell again. Settings: `NFE` = generation steps (32 as in the checks; 64 can
-sound cleaner, slower), `SPEED` < 1 speaks slower, `SEED` changes the take.
+Change `TEXT` and run the cell again. The model does not decide how long to speak: the length is set
+here from the number of characters, scaled to the reference clip's pace. Settings:
+- `SPEED`: 1.0 = F5's own estimate; lower gives more time (0.85 = ~18% more) if speech sounds rushed.
+- `MIN_SECONDS`: the shortest take; one-word phrases need about 1 s or they come out garbled.
+- `NFE` = generation steps (32 as in the checks; 64 can sound cleaner, slower); `SEED` changes the take.
 """)
 code(r"""
 import os
@@ -148,14 +155,29 @@ from habibi_tts.infer.utils_infer import infer_process
 
 TEXT = "قعد أبوهم يرقص معهم في الصالة والكل ميت ضحك"  # @param {type:"string"}
 NFE = 32  # @param {type:"slider", min:16, max:64, step:8}
-SPEED = 1.0  # @param {type:"slider", min:0.7, max:1.3, step:0.05}
+SPEED = 1.0  # @param {type:"slider", min:0.6, max:1.3, step:0.05}
+MIN_SECONDS = 1.0  # @param {type:"slider", min:0.5, max:2.0, step:0.1}
 SEED = 7  # @param {type:"integer"}
 
 os.makedirs("/content/outputs", exist_ok=True)
 
 
+ref_seconds = sf.info(ref_audio).duration
+
+
+def length_for(text):
+    # F5's estimate (characters x the reference clip's pace) / SPEED, at least MIN_SECONDS; None = let F5
+    # split a long text into chunks and estimate each one itself
+    est = ref_seconds * len(text.encode("utf-8")) / len(ref_text.encode("utf-8")) / SPEED
+    return None if est > 15 else ref_seconds + max(est, MIN_SECONDS)
+
+
 def say(text, name="phrase"):
     # speak text with every loaded model; play and save each take
+    unknown = sorted({c for c in text if c not in known})
+    if unknown:
+        print("characters the model cannot read (read as silence):", [f"U+{ord(c):04X} {c}" for c in unknown])
+    total = length_for(text)
     for label, model in models.items():
         torch.manual_seed(SEED)
         wav, sr, _ = infer_process(
@@ -168,6 +190,7 @@ def say(text, name="phrase"):
             show_info=lambda *a: None,
             nfe_step=NFE,
             speed=SPEED,
+            fix_duration=total,
             device=device,
         )
         path = f"/content/outputs/{name}_{re.sub(r'[^a-z]+', '-', label.lower())}.wav"
@@ -178,6 +201,27 @@ def say(text, name="phrase"):
 
 print(TEXT)
 say(TEXT)
+""")
+
+md(r"""
+## 5b. Check the setup
+
+If the speech is gibberish, run this and send the printout. It speaks one training sentence whose
+recording is known (drm_000002), so the output should say exactly that sentence.
+""")
+code(r"""
+import sys
+from importlib.metadata import version
+
+import torchaudio
+
+print("python", sys.version.split()[0], "| torch", torch.__version__, "| torchaudio", torchaudio.__version__)
+print("f5-tts", version("f5-tts"), "| habibi-tts", version("habibi-tts"), "| device", device)
+if device == "cuda":
+    print("GPU", torch.cuda.get_device_name(0))
+print("models:", {k: str(next(m.parameters()).dtype) for k, m in models.items()})
+print("reference:", round(sf.info(ref_audio).duration, 2), "s |", ref_text)
+say("أمي تقول البيت ما يحلى إلا إذا اجتمعنا كلنا على الغدا", name="check")
 """)
 
 md(r"""
