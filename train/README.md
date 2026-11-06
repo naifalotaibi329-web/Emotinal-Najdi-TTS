@@ -53,6 +53,14 @@ Never edit the notebook's code by hand: change the repo files, then rebuild:
 najdi-classifier/.venv/bin/python train/build_colab.py train/habibi_colab.ipynb   # any Python with nbformat
 ```
 
+## Try the trained model (Colab)
+
+`habibi_try.ipynb` speaks any phrases with the 2.3 model (private HF repo
+`nsa01n/habibi-tts-najdi-synthetic`, update 40,290 EMA), optionally next to the untrained Habibi SAU.
+Upload it to Colab (File → Upload notebook), pick a T4 GPU, run the cells in order, and log in with
+your own Hugging Face token. Edit the phrase list in section 6. Rebuild after changing the builder:
+`najdi-classifier/.venv/bin/python train/build_try_colab.py train/habibi_try.ipynb`.
+
 ## Elsewhere (a GPU machine with the repo)
 
 ```bash
