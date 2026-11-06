@@ -44,10 +44,16 @@ phrases → 7 download the audio.
 - Model license: CC BY-NC-SA 4.0 (inherited from Habibi-TTS): research and non-commercial use only.
 """)
 
-md("## 1. Install")
+md(r"""
+## 1. Install
+
+Run this first in a **fresh session**. If you already ran other cells (or see an import error later),
+use *Runtime → Restart session*, then run this cell again and continue.
+""")
 code(r"""
-# same versions as the training machine; habibi-tts without its old pins (they break current pyarrow)
-!pip install -q "torch==2.8.*" "torchaudio==2.8.*" "f5-tts==1.1.22" "datasets==5.1.0" \
+# same versions as the training machine; torchvision must match torch (Colab's own is built for a newer
+# torch: "operator torchvision::nms does not exist"); habibi-tts without its old pins (they break pyarrow)
+!pip install -q "torch==2.8.*" "torchaudio==2.8.*" "torchvision==0.23.*" "f5-tts==1.1.22" "datasets==5.1.0" \
   "huggingface-hub==1.33.0" "transformers==5.20.2" "accelerate==1.15.0"
 !pip install -q --no-deps "habibi-tts==0.1.1"
 import torch
