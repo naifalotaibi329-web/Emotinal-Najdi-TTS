@@ -36,6 +36,18 @@
         "seed": 0
       }
     },
+    "habibi_2_3": {
+      "adapter": "habibi",
+      "python": "models/habibi/.venv/bin/python",
+      "options": {
+        "model": "Specialized",
+        "dialect": "SAU",
+        "nfe_step": 32,
+        "seed": 0,
+        "ckpt": "hf://nsa01n/habibi-tts-najdi-synthetic/model_40290_ema.safetensors",
+        "vocab": "hf://nsa01n/habibi-tts-najdi-synthetic/vocab.txt"
+      }
+    },
     "cosyvoice": {
       "adapter": "cosyvoice",
       "python": "models/cosyvoice/.venv/bin/python",

@@ -5,7 +5,9 @@
 
 Habibi (SWivid/Habibi-TTS, code MIT) fine-tunes F5-TTS on dialectal Arabic. Options (eval config
 "options"): model "Specialized" (one dialect, default) or "Unified" (all dialects, dialect id in the
-text), dialect (default SAU, the Saudi model), nfe_step, cfg_strength, seed.
+text), dialect (default SAU, the Saudi model), nfe_step, cfg_strength, seed; ckpt / vocab load a
+fine-tuned checkpoint (hf://user/repo/file or a local path) on the same architecture, e.g. 2.3's
+hf://nsa01n/habibi-tts-najdi-synthetic/model_40290_ema.safetensors.
 The SAU and Unified weights are CC-BY-NC-SA-4.0 ("restricted by SADA and Mixat"): research use only,
 and they were trained on SADA, so they may have seen 0.4 held-out shows (not documented by Habibi).
 """
@@ -19,7 +21,7 @@ from runner import main  # noqa: E402
 SPECIALIZED_STEP = {"MSA": 200000, "SAU": 200000, "UAE": 100000, "ALG": 100000, "IRQ": 100000, "EGY": 100000}
 
 
-def load(device, model="Specialized", dialect="SAU", nfe_step=32, cfg_strength=2.0, seed=0):
+def load(device, model="Specialized", dialect="SAU", nfe_step=32, cfg_strength=2.0, seed=0, ckpt=None, vocab=None):
     from importlib.resources import files
 
     from cached_path import cached_path
@@ -28,11 +30,14 @@ def load(device, model="Specialized", dialect="SAU", nfe_step=32, cfg_strength=2
     from hydra.utils import get_class
     from omegaconf import OmegaConf
 
+    ckpt_override, vocab_file = ckpt, vocab
     if model == "Specialized":
         base = f"hf://SWivid/Habibi-TTS/Specialized/{dialect}"
         ckpt = f"{base}/model_{SPECIALIZED_STEP[dialect]}.safetensors"
     else:
         base, ckpt = "hf://SWivid/Habibi-TTS/Unified", "hf://SWivid/Habibi-TTS/Unified/model_200000.safetensors"
+    if ckpt_override:  # a fine-tuned checkpoint (2.2 / 2.3): hf://user/repo/file or a local path
+        ckpt = ckpt_override
     cfg = OmegaConf.load(str(files("f5_tts").joinpath("configs/F5TTS_v1_Base.yaml")))
     vocoder_name = cfg.model.mel_spec.mel_spec_type
     ema = load_model(
@@ -40,7 +45,7 @@ def load(device, model="Specialized", dialect="SAU", nfe_step=32, cfg_strength=2
         cfg.model.arch,
         str(cached_path(ckpt)),
         mel_spec_type=vocoder_name,
-        vocab_file=str(cached_path(f"{base}/vocab.txt")),
+        vocab_file=str(cached_path(vocab_file or f"{base}/vocab.txt")),
         device=device,
     )
     vocoder = load_vocoder(vocoder_name=vocoder_name, device=device)
