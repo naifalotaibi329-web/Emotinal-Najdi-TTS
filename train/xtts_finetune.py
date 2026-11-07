@@ -14,6 +14,7 @@ Eval loss is computed on the run's dev clips (prepare_data.py).
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import yaml
@@ -22,12 +23,34 @@ HERE = Path(__file__).resolve().parent
 FILES = ("dvae.pth", "mel_stats.pth", "vocab.json", "model.pth", "config.json")
 
 
+class StopTraining(Exception):
+    pass
+
+
+class EarlyStop:
+    """Count epochs whose dev loss did not beat the best so far (Trainer.best_loss, as for best_model.pth)."""
+
+    def __init__(self, patience):
+        self.patience, self.before, self.bad = patience, None, 0
+
+    def start(self, trainer):
+        self.before = trainer.best_loss["eval_loss"] if isinstance(trainer.best_loss, dict) else None
+
+    def end(self, trainer):
+        after = trainer.best_loss["eval_loss"]
+        self.bad = 0 if self.before is None or after < self.before else self.bad + 1
+        print(f"early stop: dev loss best {after:.4f}, {self.bad} epoch(s) without improvement", flush=True)
+        if self.patience and self.bad >= self.patience:
+            raise StopTraining(f"early stop: no better dev loss for {self.bad} epochs (epoch {trainer.epochs_done})")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", required=True, type=Path)
     ap.add_argument("--config", default=HERE / "xtts.yaml", type=Path)
     ap.add_argument("--stage", default="full", help="a key of xtts.yaml `stages`")
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--continue", dest="cont", action="store_true", help="resume the stage's latest run folder")
     args = ap.parse_args()
     args.run = args.run.resolve()
 
@@ -42,6 +65,7 @@ def main():
     seed = yaml.safe_load((HERE / "base.yaml").read_text())["seed"]
     stage = x["stages"][args.stage]
     epochs, batch, accum = stage["epochs"], x["batch_size"], x["grad_accumulation"]
+    patience = stage.get("patience")  # stop after this many epochs without a better dev loss
 
     out = args.run / "xtts" / args.stage
     base = args.run / "xtts" / "original"  # the released XTTS-v2 files, shared by all stages
@@ -122,15 +146,31 @@ def main():
         )
     )  # fmt: skip
     print(f"XTTS: {len(train_samples)} train / {len(eval_samples)} eval clips, {epochs} epochs", flush=True)
+    runs = sorted((out / "training").glob("xtts_gpt-*")) if args.cont else []
+    if args.cont and not runs:
+        sys.exit(f"--continue: no run folder in {out / 'training'}")
+    stop = EarlyStop(patience)
     trainer = Trainer(
-        TrainerArgs(restore_path=None, skip_train_epoch=False, start_with_eval=False, grad_accum_steps=accum),
+        TrainerArgs(
+            continue_path=str(runs[-1]) if runs else "",
+            skip_train_epoch=False,
+            start_with_eval=False,
+            grad_accum_steps=accum,
+        ),
         config,
         output_path=str(out / "training"),
         model=model,
         train_samples=train_samples,
         eval_samples=eval_samples,
+        callbacks={"on_epoch_start": stop.start, "on_epoch_end": stop.end},
+        parse_command_line_args=False,  # the Trainer would otherwise read this script's own flags (--continue)
     )
-    trainer.fit()
+    trainer.config.epochs = epochs  # a continued run reads the old config.json; the cap comes from xtts.yaml
+    try:
+        trainer._fit()  # Trainer.fit() without its catch-all, so the early stop ends cleanly
+    except StopTraining as e:
+        print(e, flush=True)
+    trainer.dashboard_logger.finish()
 
 
 if __name__ == "__main__":

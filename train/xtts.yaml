@@ -13,4 +13,4 @@ save_step: 2000             # in batches
 keep_last: 2
 stages:
   smoke: {clips: 200, epochs: 1}   # pipeline check and speed measurement
-  full: {epochs: 6}                # all training clips; set from the smoke speed (see worklog)
+  full: {epochs: 40, patience: 3}  # all clips; stop after 3 epochs without a better dev loss (cap 40)
