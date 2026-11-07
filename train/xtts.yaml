@@ -1,0 +1,16 @@
+# XTTS-v2 GPT fine-tune on a prepared run (train/xtts_finetune.py). A side experiment next to the Habibi
+# runs: the data split comes from base.yaml (prepare_data.py --target xtts), the training settings from here,
+# so the Habibi settings fingerprint (sha256 of base.yaml) is unchanged. Recipe: coqui-tts 0.28
+# TTS/demos/xtts_ft_demo/utils/gpt_train.py. Only the GPT is trained; DVAE and HiFi-GAN stay as released.
+init: https://huggingface.co/coqui/XTTS-v2/resolve/main/
+language: ar
+learning_rate: 5.0e-6       # recipe value
+batch_size: 4               # fits a 16 GB GPU (RTX 4070 Ti SUPER)
+grad_accumulation: 63       # effective batch 252, the recipe's recommended minimum
+max_wav_s: 11.6             # recipe default (255995 samples at 22.05 kHz); longer clips are skipped
+max_text_tokens: 200
+save_step: 2000             # in batches
+keep_last: 2
+stages:
+  smoke: {clips: 200, epochs: 1}   # pipeline check and speed measurement
+  full: {epochs: 6}                # all training clips; set from the smoke speed (see worklog)
