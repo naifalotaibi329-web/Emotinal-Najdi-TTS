@@ -48,6 +48,17 @@
         "vocab": "hf://nsa01n/habibi-tts-najdi-synthetic/vocab.txt"
       }
     },
+    "xtts_2_3": {
+      "adapter": "xtts",
+      "python": "models/xtts/.venv/bin/python",
+      "_note": "XTTS-v2 GPT fine-tuned on the Dr. Mohammed set (2.3 side run, epoch 38 best dev); synthesized on the GPU server with this adapter and these options; model_path = the exported folder (model.pth, config.json, vocab.json)",
+      "options": {
+        "language": "ar",
+        "seed": 0,
+        "model_path": "outputs/xtts_2_3/export",
+        "config_path": "outputs/xtts_2_3/export/config.json"
+      }
+    },
     "cosyvoice": {
       "adapter": "cosyvoice",
       "python": "models/cosyvoice/.venv/bin/python",
