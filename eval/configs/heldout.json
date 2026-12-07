@@ -59,6 +59,27 @@
         "config_path": "outputs/xtts_2_3/export/config.json"
       }
     },
+    "voxcpm2": {
+      "adapter": "voxcpm",
+      "python": "models/voxcpm/.venv/bin/python",
+      "_note": "VoxCPM2 zero-shot, reference-audio cloning (like XTTS); synthesized on the GPU server",
+      "options": {
+        "model": "openbmb/VoxCPM2",
+        "mode": "reference",
+        "seed": 0
+      }
+    },
+    "voxcpm2_2_3": {
+      "adapter": "voxcpm",
+      "python": "models/voxcpm/.venv/bin/python",
+      "_note": "VoxCPM2 + LoRA (r 64) on the Dr. Mohammed set (2.3 side run, train/voxcpm_lora.yaml); synthesized on the GPU server; lora = the checkpoint folder",
+      "options": {
+        "model": "openbmb/VoxCPM2",
+        "lora": "outputs/voxcpm2_2_3/lora",
+        "mode": "reference",
+        "seed": 0
+      }
+    },
     "cosyvoice": {
       "adapter": "cosyvoice",
       "python": "models/cosyvoice/.venv/bin/python",
