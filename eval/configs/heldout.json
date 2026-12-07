@@ -80,6 +80,53 @@
         "seed": 0
       }
     },
+    "namaa_v2": {
+      "adapter": "habibi",
+      "python": "models/habibi/.venv/bin/python",
+      "_note": "Public baseline (2.3 comparison): NAMAA-Saudi-TTS-V2, full fine-tune of Habibi SAU on ~18.4 h Najdi/Saudi speech (CC-BY-NC-SA-4.0); card settings (nfe 32); synthesized on the GPU server",
+      "options": {
+        "model": "Specialized",
+        "dialect": "SAU",
+        "nfe_step": 32,
+        "seed": 0,
+        "ckpt": "hf://NAMAA-Space/NAMAA-Saudi-TTS-V2/model_last.pt",
+        "vocab": "hf://NAMAA-Space/NAMAA-Saudi-TTS-V2/vocab.txt"
+      }
+    },
+    "fasee7": {
+      "adapter": "voxcpm",
+      "python": "models/voxcpm/.venv/bin/python",
+      "_note": "Public baseline (2.3 comparison): Wittify/Fasee7-Najdi-Small, VoxCPM2 + LoRA r 32 (25k steps, Apache-2.0); continuation mode because the card asks for the reference transcript; lora = local download of the repo; synthesized on the GPU server",
+      "options": {
+        "model": "openbmb/VoxCPM2",
+        "lora": "outputs/fasee7/lora",
+        "mode": "continuation",
+        "seed": 0
+      }
+    },
+    "omnivoice_najdi": {
+      "adapter": "omnivoice",
+      "python": "models/omnivoice/.venv/bin/python",
+      "_note": "Public baseline (2.3 comparison): mobarmg/OmniVoice-Najdi, full fine-tune of OmniVoice on ~85.6 h of one Najdi podcast speaker (CC-BY-NC-4.0); card settings; synthesized on the GPU server",
+      "options": {
+        "model": "mobarmg/OmniVoice-Najdi",
+        "language": "ars",
+        "num_step": 12,
+        "guidance_scale": 0.5,
+        "seed": 0
+      }
+    },
+    "magpie_saudi": {
+      "adapter": "magpie",
+      "python": "models/magpie/.venv/bin/python",
+      "_note": "Public baseline (2.3 comparison): AhmedEladl/Magpie-TTS-Saudi-Arabic (CC-BY-NC-4.0); no voice cloning, always its own female voice, so speaker sim is not comparable; synthesized on the GPU server",
+      "options": {
+        "language": "ar-SA",
+        "tokenizer": "arabic_SA_chartokenizer",
+        "use_cfg": true,
+        "seed": 0
+      }
+    },
     "cosyvoice": {
       "adapter": "cosyvoice",
       "python": "models/cosyvoice/.venv/bin/python",
