@@ -1,0 +1,31 @@
+Paper
+Corpus wording: it is now "available on request for non-commercial use". The Hugging Face link is gone, and section 3.1 names Claude (Opus 5.5) and ElevenLabs (eleven_v4).
+Speaker wording: "a different real speaker" is fixed in the abstract and in 4.2.
+Why XTTS: added to 3.2 (it supports Arabic, and Habibi saw SADA).
+
+
+Table 2: it now has a natural-recordings column and a WER row.
+P(dialect) shows n = 170, 172 and 162,
+UTMOS has its arrow, and the caption explains.
+
+Discussion:
+"Caused" is now "the likely cause, although we ran no control".
+The nine-sentence test is labelled a pilot and described in 3.3.
+The limits now mention the SADA-trained classifier, the missing listening test and the corpus availability.
+Implementation report
+Corpus: it is listed as private (available on request).
+Dev loss: "test loss" is now "dev loss" in Table 1 and in the two test rows.
+Table 2: the caption explains why n is smaller.
+Why XTTS: added to the change-of-goal section.
+Improvements: two rows added, for the fixed 6-epoch run and the 2.19 to 2.16 correction.
+AI table: it now names ElevenLabs, and "convergence" became "reached the 40-epoch cap".
+Still needed from you or the team
+[contact email] in the paper's section 3.1. I left a visible placeholder for an address you actually check.
+Paired test: the paper says the paired test is "on the same items". Confirm that the P(dialect) test used only the items both models were scored on. If not, rerun it or change the sentence.
+Scope and schedule: the "postponed, not dropped" paragraph still has no schedule. I didn't invent one. Ask Dr. AlHumoud whether the narrower scope is acceptable.
+Team contributions: Appendix 1 still says "owner of" and "next" for three members. Each needs their real work.
+Qaf /g/ measure: it isn't in the paper. It needs the team's numbers.
+Hugging Face: set the dataset and the model to private or gated. The files now say they are.
+References: check [3], [5] and [6], and confirm Dr. AlHumoud wants to be an author.
+Repository access: give her access to the private GitHub repository.
+Do you want the same wording applied to the Milestone 2 document?

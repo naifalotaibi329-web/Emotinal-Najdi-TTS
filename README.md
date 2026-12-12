@@ -1,139 +1,132 @@
-# Emotional Najdi TTS
+# Najdi TTS: fine-tuning XTTS-v2 on single-speaker synthetic speech
 
-Text-to-speech that speaks the **Najdi dialect** of central Saudi Arabia, with control over emotion
-(neutral, happy, sad, angry). Instead of training from scratch, we fine-tune open-source pretrained TTS
-models on Najdi speech and measure whether they really sound Najdi.
-MSc AI project, Group 3.
+Text-to-speech that speaks the **Najdi dialect** of central Saudi Arabia. We generated a 28.7-hour
+synthetic Najdi corpus in one voice, fine-tuned the GPT part of XTTS-v2 on it, and evaluated the result
+on natural Najdi recordings against the pretrained model and four public Najdi and Saudi TTS models.
+MSc AI project, Group 3, Imam Mohammad Ibn Saud Islamic University.
 
-## Why
+Paper: *Fine-Tuning XTTS-v2 on Single-Speaker Synthetic Speech for Najdi Arabic Text-to-Speech*
+(Alotaibi, Aldekhiyl, Almutairi, Almutairi, AlHumoud).
 
-Arabic TTS models mostly speak Modern Standard Arabic (MSA). Najdi is spoken, not written, and there
-is little clean Najdi speech to train on. The project asks three questions:
+## Research question
 
-| | Research question |
-|---|---|
-| **RQ1** | Can fine-tuning a pretrained TTS model on Najdi speech produce natural Najdi-dialect speech? |
-| **RQ2** | Which training data works better: natural Najdi speech or synthetic Najdi speech? |
-| **RQ3** | Can reference-audio emotion prompting reliably control the expressed emotion (happy, sad, angry)? |
+> Can synthetic Najdi speech from a single speaker fine-tune a pretrained zero-shot TTS model to produce
+> good-quality Najdi speech, also in the voices of other speakers?
 
-Full goals, scope and the task plan: [`project-goals.md`](.agents/skills/najdi-commit/references/project-goals.md).
+Quality is judged on four criteria, each against the pretrained model and natural Najdi recordings:
+intelligibility (CER/WER of an Arabic recognizer), dialect (a dialect-vs-MSA classifier), naturalness
+(UTMOS, secondary) and voice cloning (speaker similarity to the reference, and to the training voice).
 
-## How it works
+## What was built
 
 ```
-Najdi text ──► fine-tuned TTS (XTTS-v2 / Habibi / VoxCPM2) ──► speech
-                     ▲                                          │
-   training data:    │                                          ▼
-   · natural Najdi speech from SADA (2.2)          evaluation on a held-out Najdi test set:
-   · synthetic Najdi speech, 28.7 h (1.2 → 2.3)    CER/WER, speaker similarity, UTMOS,
-   · emotion reference clips (2.4 / 2.5)           P(dialect) classifier, native listeners
+Claude-written Najdi text ──► one cloned Saudi voice ──► 28.7 h synthetic corpus ──► XTTS-v2 GPT fine-tune
+   (20,485 sentences)          (commercial TTS service)     (24 kHz, 1.4–8.9 s clips)        │
+                                                                                            ▼
+                               173 natural Najdi clips from 13 SADA TV shows, each read in the voice
+                               of an unseen reference speaker: CER/WER, P(dialect), UTMOS, speaker sim
 ```
 
-1. **Data.** Natural Najdi speech is filtered from the SADA corpus (1.1). The synthetic set (1.2) is
-   20,485 Najdi sentences written with Claude and spoken by one ElevenLabs voice: 28.7 h.
-2. **Training.** The same recipe runs on natural data (2.2) and synthetic data (2.3), with the same model,
-   hours and settings, so that only the data type differs (RQ2).
-3. **Evaluation.** Every system is scored on the same held-out Najdi test set (0.4, 173 SADA clips
-   that no model trains on). Scores come with 95% bootstrap confidence intervals and paired differences.
-4. **Listening test.** Native speakers judge whether each clip sounds Najdi (`eval/najdi_vote.py`). They
-   also check the automatic dialect score.
+1. **Synthetic corpus** (`synth/`). 20,485 everyday Najdi sentences (no diacritics, digits or Latin
+   letters), each read once in one consented, cloned male Saudi voice: 28.7 h. Automatic checks: one
+   clip per sentence, speaking rate 7–18 chars/s (median 12.1). 200 clips (seed 7) form the dev set.
+   Available on request for non-commercial research.
+2. **Fine-tuning** (`train/xtts_finetune.py`, `train/xtts.yaml`). Coqui recipe (coqui-tts 0.28), GPT
+   part only (441 M of 518 M parameters); DVAE and HiFi-GAN frozen. AdamW, LR 5e-6, batch 4 × 63
+   accumulation, early stop on dev loss with a 40-epoch cap, best dev-loss checkpoint kept.
+3. **Held-out test set** (`testset/`). 245 SADA clips reviewed by a native Najdi speaker, 173 kept and
+   frozen by file hash. Each item has a fixed reference clip of the same speaker. No test speaker or
+   sentence is in the corpus.
+4. **Evaluation pipeline** (`eval/`, `models/`, `najdi-classifier/`). Every system reads the 173
+   sentences with seed 0. Metrics: CER/WER with Cohere Transcribe Arabic, P(dialect) from our SADA-trained
+   classifier (test AUC 0.945; 0.896 against a native listener), UTMOS, ECAPA-TDNN speaker similarity.
+   Means with 95% bootstrap CIs (2,000 resamples), paired bootstrap for every difference.
+5. **Native Najdi speaker test** (`eval/najdi_vote.py`). Clips of 20 test sentences per system, marked
+   Najdi / other dialect / MSA.
 
-## Results so far (held-out set, 173 items)
+## Results (173 held-out items)
 
-Mean over the test items. Full table with CIs and paired tests: `outputs/eval/heldout/results.md`,
-summarised in [`docs/worklog/2.3.md`](docs/worklog/2.3.md).
+| System | Training data | CER ↓ | WER ↓ | P(dialect) ↑ | UTMOS ↑ | Speaker sim ↑ | Heard as Najdi ↑ |
+|---|---|---|---|---|---|---|---|
+| Natural recordings (SADA) | – | 0.105 | 0.246 | 0.819 | 1.84 | – | 0.95 |
+| XTTS-v2, pretrained | – | 0.083 | 0.162 | 0.453 | 2.21 | 0.576 | 0.11 |
+| **XTTS-v2, fine-tuned (ours)** | 28.7 h synthetic, 1 voice | **0.030** | **0.109** | 0.761 | 2.81 | 0.493 | **0.90** |
+| Habibi SAU | natural, incl. SADA | 0.071 | 0.149 | 0.745 | 1.73 | 0.717 | 0.75 |
+| NAMAA-Saudi-TTS-V2 | ~18.4 h natural + Habibi SAU | 0.084 | 0.164 | 0.743 | 1.72 | **0.720** | 0.80 |
+| Fasee7-Najdi-Small | in-house Najdi (LoRA) | 0.084 | 0.212 | 0.779 | 2.06 | 0.541 | 0.70 |
+| OmniVoice-Najdi | ~85.6 h podcast, 1 speaker | 0.091 | 0.192 | 0.731 | 2.43 | 0.543 | 0.80 |
+| Magpie-TTS-Saudi-Arabic (no cloning) | Saudi, 1 female voice | 0.033 | 0.131 | **0.812** | 2.80 | 0.132 | 0.75 |
 
-| System | CER ↓ | WER ↓ | Speaker sim ↑ | P(dialect) ↑ | UTMOS ↑ |
-|---|---|---|---|---|---|
-| Real recordings (SADA) | 0.105 | 0.246 | – | 0.819 | 1.84 |
-| XTTS-v2, pretrained | 0.083 | 0.162 | 0.576 | 0.453 | 2.21 |
-| **XTTS-v2 fine-tuned on synthetic Najdi (ours, 2.3)** | **0.030** | **0.109** | 0.493 | 0.761 | 2.81 |
-| Habibi SAU | 0.071 | 0.149 | 0.717 | 0.745 | 1.73 |
-| NAMAA-Saudi-TTS-V2 | 0.084 | 0.164 | **0.720** | 0.743 | 1.72 |
-| Wittify Fasee7-Najdi-Small | 0.084 | 0.212 | 0.541 | 0.779 | 2.06 |
-| OmniVoice-Najdi | 0.091 | 0.192 | 0.543 | 0.731 | 2.43 |
-| Magpie-TTS-Saudi-Arabic (no voice cloning) | 0.033 | 0.131 | 0.132 | **0.812** | 2.80 |
+- Fine-tuning lowered CER from 0.083 to 0.030, raised P(dialect) from 0.453 to 0.761 and UTMOS from
+  2.21 to 2.81 (all significant in the paired bootstrap).
+- Similarity to the requested speaker fell from 0.576 to 0.493, while similarity to the synthetic
+  training voice rose from 0.170 to 0.332: the dialect came with a pull toward the training voice.
+- Against the public models, ours had the lowest WER; its dialect score was level with the cloning
+  models, but it kept the reference voice less well than any of them.
+- The native speaker test had one listener (an author, not blind), so it supports, but does not
+  replace, the automatic dialect score.
 
-Fine-tuning XTTS-v2 on the synthetic set raised P(dialect) from 0.453 to 0.761. Our model is now the
-most intelligible system and as dialectal as the public Najdi/Saudi models that clone a voice, but it
-clones voices less well than they do. P(dialect) separates dialect from MSA but not Najdi from other
-Saudi dialects. The listening test is there for that.
-RQ1 (natural data, 2.2) and RQ3 (emotion, 2.4/2.5) are still in progress.
+Full tables with CIs: `outputs/eval/heldout/results.md` (git-ignored), summarised in
+[`docs/worklog/2.3.md`](docs/worklog/2.3.md).
 
 ## Repository map
 
-| Folder | What | Task |
-|---|---|---|
-| [`synth/`](synth) | Synthetic dataset: Najdi sentences, ElevenLabs synthesis, manifests | 1.2 |
-| [`testset/`](testset/README.md) | Builds the held-out Najdi test set from SADA | 0.4 |
-| [`train/`](train/README.md) | Fine-tuning recipes (Habibi, XTTS-v2, VoxCPM2 LoRA), Colab and vast.ai runners | 2.2, 2.3 |
-| [`models/`](models) | One inference adapter per TTS model, all called the same way by the pipeline | 3.1 |
-| [`eval/`](eval/README.md) | Evaluation pipeline: synthesize, score, report; listening tests | 3.1, 3.6 |
-| [`najdi-classifier/`](najdi-classifier/README.md) | Dialect-vs-MSA speech classifier behind the P(dialect) metric | 3.1 |
-| [`docs/`](docs) | Architecture, evaluation plan, and one worklog per task in `docs/worklog/` | all |
+| Folder | What |
+|---|---|
+| [`synth/`](synth) | Synthetic corpus: sentence generation, synthesis, merging, manifests |
+| [`train/`](train/README.md) | Data preparation and the XTTS-v2 fine-tuning recipe (`prepare_data.py`, `xtts_finetune.py`, `xtts.yaml`) |
+| [`testset/`](testset/README.md) | Builds the 173-item held-out Najdi test set from SADA |
+| [`models/`](models) | One inference adapter per TTS system, all called the same way by the pipeline |
+| [`eval/`](eval/README.md) | Evaluation pipeline (synthesize, score, report) and listening tools (`review_app/`, `najdi_vote.py`) |
+| [`najdi-classifier/`](najdi-classifier/README.md) | Dialect-vs-MSA speech classifier behind P(dialect) |
+| [`docs/`](docs) | Architecture, evaluation plan, and one worklog per task in `docs/worklog/` |
 
-Datasets, audio and model weights are not in git. The worklogs link to where they are stored. Generated
-results go to `outputs/` (git-ignored).
+Datasets, audio and model weights are not in git. The fine-tuned model is on Hugging Face
+(`nsa01n/xtts-v2-najdi-synthetic`, private; access on request).
 
 ## Quick start
 
-Evaluate systems on the held-out set (each model adapter has its own venv under `models/<name>/.venv`):
-
 ```bash
+# fine-tune (GPU server)
+python3 train/prepare_data.py --manifest <dataset>/data/train/metadata.jsonl --out runs/xtts --target xtts
+COQUI_TOS_AGREED=1 xtts-venv/bin/python train/xtts_finetune.py --run runs/xtts --stage full
+
+# score and report on the held-out set (each model adapter has its own venv under models/<name>/.venv)
 uv venv eval/.venv --python 3.11
 uv pip install --python eval/.venv/bin/python -r eval/requirements.txt
 eval/.venv/bin/python eval/run.py --config eval/configs/heldout.json --stage score --systems xtts_2_3
 eval/.venv/bin/python eval/run.py --config eval/configs/heldout.json --stage report
-```
 
-Run the "Is it Najdi?" listening test with native speakers:
-
-```bash
-eval/.venv/bin/python eval/najdi_vote.py make  --config eval/configs/heldout.json --items 20   # blind page
-eval/.venv/bin/python eval/najdi_vote.py site  --config eval/configs/heldout.json             # web copy, no key
+# native speaker test
+eval/.venv/bin/python eval/najdi_vote.py make  --config eval/configs/heldout.json --items 20
 eval/.venv/bin/python eval/najdi_vote.py score --config eval/configs/heldout.json --labels votes/*.csv
 ```
 
-`make` picks 20 held-out sentences and plays each one from every system in random order, with names hidden.
-Listeners mark each clip Najdi / Other dialect / MSA / Can't tell. `score` reports, per system, the share
-heard as Najdi with a 95% CI, next to the automatic P(dialect). Details: [`eval/README.md`](eval/README.md).
+Details: [`eval/README.md`](eval/README.md).
+
+## Limitations
+
+One synthetic training voice (no multi-speaker comparison); one non-blind listener; the dialect
+classifier separates dialect from MSA, not Najdi from other Saudi dialects; recognizer errors are mixed
+into CER/WER; no diacritics, so ambiguous words follow the generator's reading; test set from SADA TV
+only, which some public models may have seen; one seed per system.
 
 ## Licensing
 
-SADA is cleared for non-commercial use. The Habibi Saudi checkpoints are CC-BY-NC-SA 4.0. Model and data
-licences are recorded in [`docs/worklog/0.5.md`](docs/worklog/0.5.md). The project is for research only.
+Research use only. SADA is CC BY-NC-SA 4.0; the Habibi Saudi checkpoints are CC BY-NC-SA 4.0. Model and
+data licences are recorded in [`docs/worklog/0.5.md`](docs/worklog/0.5.md).
 
 ## Team
 
-Naif Alotaibi, Mohammed Aldekhiyl (project manager), Mohammed Alasiri, Meshal Almutairi, Waleed Almutairi.
+Naif Alotaibi, Mohammed Aldekhiyl (project manager), Mohammed Alasiri, Meshal Almutairi, Waleed
+Almutairi. Supervisor: Sarah AlHumoud.
 
-### Setup (once per member)
+### Contributing
 
 ```bash
-git clone https://github.com/naifalotaibi329-web/Emotinal-Najdi-TTS.git
-cd Emotinal-Najdi-TTS
-bash .agents/skills/najdi-commit/scripts/install-hooks.sh   # hooks + lint/spacing checks (installs pre-commit)
-git config user.name  "Your Name"
-git config user.email "you@example.com"   # the email on your GitHub account
+bash .agents/skills/najdi-commit/scripts/install-hooks.sh   # hooks + lint/spacing checks
 ```
 
-Every commit runs the checks in `.pre-commit-config.yaml` on the staged files: ruff lint and format
-(settings in `ruff.toml`, 120 columns) and whitespace / end-of-file / JSON / YAML checks. If a check fixes
-a file, the commit stops: review the change, `git add` it, and commit again. Run them on everything with
-`pre-commit run --all-files`. Hand-laid tables can be kept with `# fmt: off` / `# fmt: on`.
-
-### How we work (with any AI coding agent)
-
-Works with Claude Code, Codex, Prime Agent, or any agent that reads `AGENTS.md`.
-The skills live in `.agents/skills/` (Claude Code sees them through `.claude/skills/`).
-
-1. Open your agent in the repo and say who you are and your task, e.g. **"I'm Naif, working on 1.1"**.
-   The agent (`najdi-start` skill) switches to your task branch, reads where the task stopped, checks
-   dependencies, and continues the work.
-2. When you finish a step, say **"commit my work"**. The agent (`najdi-commit` skill) documents it in
-   `docs/worklog/<task-id>.md`, commits with the format `[<task-id>] <type>: <summary>`, and pushes.
-3. When a task is done, say **"open a PR"**. The agent (`najdi-pr` skill) opens a pull request to `main`
-   and requests review from Naif Alotaibi (plus the task's reviewer).
-
-Rules enforced by git hooks: commit messages need a task ID, no audio/data/model weights/secrets in
-git, every commit on a task branch is pushed automatically. Nobody commits directly to `main`.
+Work goes through the agent skills in `.agents/skills/` (`najdi-start`, `najdi-commit`, `najdi-pr`):
+every commit carries a task ID, is documented in `docs/worklog/<task-id>.md` and pushed; nobody commits
+directly to `main`. Code style: ruff (`ruff.toml`) and the checks in `.pre-commit-config.yaml`.
