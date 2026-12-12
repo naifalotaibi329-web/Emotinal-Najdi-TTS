@@ -32,6 +32,8 @@ eval/.venv/bin/python eval/calibrate_markers.py kit                             
 eval/.venv/bin/python eval/calibrate_markers.py native --dir outputs/eval/markers/native
 python3 eval/review_app/server.py      # native check app: review sentences, record the kit, label clips
 eval/.venv/bin/python eval/listen_check.py score --config eval/configs/smoke.json --labels ~/Downloads/labels.csv
+eval/.venv/bin/python eval/najdi_vote.py make  --config eval/configs/heldout.json --items 20  # "is it Najdi?" page
+eval/.venv/bin/python eval/najdi_vote.py score --config eval/configs/heldout.json --labels ~/Downloads/najdi_vote_*.csv
 ```
 
 Results: `outputs/eval/<config name>/results.md` and `summary.json` (git-ignored; copy the table
@@ -43,6 +45,25 @@ not training seeds or listeners.
 `listen_check.py` checks P(dialect) against a native listener: it copies every scored clip under a blind
 shuffled name, makes a local page to label each clip D (dialect) / M (MSA) / U (unclear), and reports the
 AUC of P(dialect) against those labels. A small early check, not the 3.6 listening test. A system whose venv does not exist is skipped with a message.
+
+`najdi_vote.py` lets native listeners decide "Najdi or not" for the systems compared in the paper (real
+recordings, XTTS before/after fine-tuning, Habibi SAU, NAMAA, Fasee7, OmniVoice, Magpie; `--systems` to change).
+It picks `--items` held-out sentences, loudness-matches each system's clip for them, and makes a page that
+shows one sentence at a time with its clips in random order; each clip gets Najdi / Other dialect / MSA /
+Can't tell. Each listener downloads `najdi_vote_<name>.csv`. `score` merges any number of these files
+and reports per system the share heard as Najdi, with a 95% bootstrap CI over sentences, next to mean P(dialect)
+on the same clips. It also reports paired differences against `--ours` (default `xtts_2_3`), the AUC of
+P(dialect) against the majority vote, and listener agreement. Unlike P(dialect), it separates Najdi from other
+dialects. To send the test, zip `outputs/eval/heldout/najdi_vote/`. The key stays outside it, in `najdi_vote_key.jsonl`.
+`--named` makes a second, non-blind page (`najdi_vote_named/`) with each model's name on its clip, for
+exploring the models side by side. Only the blind page's votes go in the paper.
+To collect votes online, `najdi_vote.py site` builds `najdi_vote_site/` from the blind test: the page
+`eval/najdi_vote_site.html`, `tests.json` and the clips as MP3, with no key. It is published as a private
+claude.ai page with a database that holds one record per listener, `votes/<id>` = {who, votes}. Only the owner can
+read all records. Peers need edit (Contributor) access to save. Export the records as JSON lines,
+then run `najdi_vote.py from-db --db votes.jsonl` to get `najdi_vote_db_votes.csv` for `score`.
+`site --named` lists the clips in paper order with each model's name in place of A, B, C ... (same clip ids,
+so the blind key still scores them). Those votes are not blind: say so wherever they are reported.
 
 ## Config (`eval/configs/*.json`)
 
