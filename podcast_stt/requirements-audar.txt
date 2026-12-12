@@ -1,0 +1,4 @@
+torch
+qwen-asr
+librosa
+soundfile

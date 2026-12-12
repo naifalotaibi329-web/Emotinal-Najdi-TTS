@@ -1,0 +1,6 @@
+torch
+transformers==5.16.1
+accelerate
+soundfile
+soxr
+librosa

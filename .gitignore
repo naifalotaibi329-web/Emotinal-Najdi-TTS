@@ -40,3 +40,7 @@ wandb/
 
 # Office lock files
 ~$*
+
+# podcast_stt: per-model venvs and third-party decoding code
+.venv-*/
+podcast_stt/.vendor/
