@@ -1,0 +1,47 @@
+# Shared training config for 2.2 (natural Najdi) and 2.3 (synthetic Najdi) — RQ2.
+# docs/architecture.md section 5: both runs use THIS file unchanged; only the training manifest differs
+# (train/prepare_data.py --manifest ...). Change a value here only before both runs, and log why in the
+# worklog of the task that changed it. Model: Habibi-TTS only (decided 2026-11-05).
+
+seed: 7
+
+data:
+  dev_clips: 200            # fixed-seed held-out clips per run (checkpoint choice, sample audio); not trained on
+  min_s: 1.0                # clips outside this length are skipped
+  max_s: 15.0
+  text: raw                 # raw transcript; the 1.6 normalizer does not exist yet, so 2.2 must also use raw
+
+habibi:                     # the FULL run (RQ2). F5-TTS v1 Base, fine-tuned from Habibi-TTS Specialized SAU
+  init: hf://SWivid/Habibi-TTS/Specialized/SAU/model_200000.safetensors
+  vocab: hf://SWivid/Habibi-TTS/Specialized/SAU/vocab.txt
+  learning_rate: 1.0e-5
+  warmup_updates: 1000
+  max_updates: 40000        # the LR schedule decays to 0 over these; 2.2 must use the same number
+  batch_frames: 25600       # mel frames per batch (24 kHz, hop 256: ~273 s of audio); sized for an 80 GB H100
+  max_samples: 64
+  grad_accumulation: 1
+  max_grad_norm: 1.0
+  precision: bf16           # CUDA only; fp32 elsewhere
+  save_every: 5000          # numbered checkpoints (model + EMA + optimizer, ~5.4 GB each)
+  keep_last: 4
+  last_every: 500           # model_last.pt, for resuming after an interruption
+
+# Development ladder: overfit -> small -> full. Each stage = the habibi values above with these
+# overrides, on a fixed-seed random subset. Only `full` is the RQ2 run; the others are checks.
+stages:
+  overfit:                  # can the pipeline memorize a handful of clips? (minutes)
+    clips: 32
+    learning_rate: 5.0e-5
+    warmup_updates: 50
+    max_updates: 1500
+    save_every: 500
+    last_every: 250
+    keep_last: 1
+  small:                    # do the full-run settings improve the voice on ~2 h? (well under an hour)
+    hours: 2.0
+    warmup_updates: 200
+    max_updates: 4000
+    save_every: 1000
+    last_every: 500
+    keep_last: 2
+  full: {}                  # everything from `habibi:` (RQ2)
