@@ -42,20 +42,20 @@ Claude-written Najdi text ──► one cloned Saudi voice ──► 28.7 h synt
    classifier (test AUC 0.945; 0.896 against a native listener), UTMOS, ECAPA-TDNN speaker similarity.
    Means with 95% bootstrap CIs (2,000 resamples), paired bootstrap for every difference.
 5. **Native Najdi speaker test** (`eval/najdi_vote.py`). Clips of 20 test sentences per system, marked
-   Najdi / other dialect / MSA.
+   Najdi / other dialect / MSA by three native Najdi listeners from the team.
 
 ## Results (173 held-out items)
 
 | System | Training data | CER ↓ | WER ↓ | P(dialect) ↑ | UTMOS ↑ | Speaker sim ↑ | Heard as Najdi ↑ |
 |---|---|---|---|---|---|---|---|
-| Natural recordings (SADA) | – | 0.105 | 0.246 | 0.819 | 1.84 | – | 0.95 |
-| XTTS-v2, pretrained | – | 0.083 | 0.162 | 0.453 | 2.21 | 0.576 | 0.11 |
-| **XTTS-v2, fine-tuned (ours)** | 28.7 h synthetic, 1 voice | **0.030** | **0.109** | 0.761 | 2.81 | 0.493 | **0.90** |
-| Habibi SAU | natural, incl. SADA | 0.071 | 0.149 | 0.745 | 1.73 | 0.717 | 0.75 |
-| NAMAA-Saudi-TTS-V2 | ~18.4 h natural + Habibi SAU | 0.084 | 0.164 | 0.743 | 1.72 | **0.720** | 0.80 |
-| Fasee7-Najdi-Small | in-house Najdi (LoRA) | 0.084 | 0.212 | 0.779 | 2.06 | 0.541 | 0.70 |
-| OmniVoice-Najdi | ~85.6 h podcast, 1 speaker | 0.091 | 0.192 | 0.731 | 2.43 | 0.543 | 0.80 |
-| Magpie-TTS-Saudi-Arabic (no cloning) | Saudi, 1 female voice | 0.033 | 0.131 | **0.812** | 2.80 | 0.132 | 0.75 |
+| Natural recordings (SADA) | – | 0.105 | 0.246 | 0.819 | 1.84 | – | 0.67 |
+| XTTS-v2, pretrained | – | 0.083 | 0.162 | 0.453 | 2.21 | 0.576 | 0.04 |
+| **XTTS-v2, fine-tuned (ours)** | 28.7 h synthetic, 1 voice | **0.030** | **0.109** | 0.761 | 2.81 | 0.493 | 0.83 |
+| Habibi SAU | natural, incl. SADA | 0.071 | 0.149 | 0.745 | 1.73 | 0.717 | 0.61 |
+| NAMAA-Saudi-TTS-V2 | ~18.4 h natural + Habibi SAU | 0.084 | 0.164 | 0.743 | 1.72 | **0.720** | 0.60 |
+| Fasee7-Najdi-Small | in-house Najdi (LoRA) | 0.084 | 0.212 | 0.779 | 2.06 | 0.541 | 0.57 |
+| OmniVoice-Najdi | ~85.6 h podcast, 1 speaker | 0.091 | 0.192 | 0.731 | 2.43 | 0.543 | 0.71 |
+| Magpie-TTS-Saudi-Arabic (no cloning) | Saudi, 1 female voice | 0.033 | 0.131 | **0.812** | 2.80 | 0.132 | **0.84** |
 
 - Fine-tuning lowered CER from 0.083 to 0.030, raised P(dialect) from 0.453 to 0.761 and UTMOS from
   2.21 to 2.81 (all significant in the paired bootstrap).
@@ -63,8 +63,10 @@ Claude-written Najdi text ──► one cloned Saudi voice ──► 28.7 h synt
   training voice rose from 0.170 to 0.332: the dialect came with a pull toward the training voice.
 - Against the public models, ours had the lowest WER; its dialect score was level with the cloning
   models, but it kept the reference voice less well than any of them.
-- The native speaker test had one listener (an author, not blind), so it supports, but does not
-  replace, the automatic dialect score.
+- Three native Najdi listeners (158, 143 and 160 of the 160 clips) heard 83% of our clips as Najdi, against
+  4% before fine-tuning (+0.79, 95% CI 0.67 to 0.90); each of the three heard the gain. The first two agreed
+  on 82% of the clips both labelled (kappa 0.47), the third with them on 50% and 48% (kappa 0.15 and 0.16).
+  They could see the model names, so the test supports, but does not replace, the automatic dialect score.
 
 Full tables with CIs: `outputs/eval/heldout/results.md` (git-ignored), summarised in
 [`docs/worklog/2.3.md`](docs/worklog/2.3.md).
@@ -106,7 +108,7 @@ Details: [`eval/README.md`](eval/README.md).
 
 ## Limitations
 
-One synthetic training voice (no multi-speaker comparison); one non-blind listener; the dialect
+One synthetic training voice (no multi-speaker comparison); three non-blind listeners; the dialect
 classifier separates dialect from MSA, not Najdi from other Saudi dialects; recognizer errors are mixed
 into CER/WER; no diacritics, so ambiguous words follow the generator's reading; test set from SADA TV
 only, which some public models may have seen; one seed per system.
